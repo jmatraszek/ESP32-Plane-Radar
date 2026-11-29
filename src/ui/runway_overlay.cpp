@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "data/large_airports.h"
+#include "hardware/display.h"
 #include "hardware/display_font.h"
 #include "services/radar_location.h"
 #include "ui/radar_range.h"
@@ -198,8 +199,8 @@ bool drawRunwayLine(lgfx::LGFXBase& gfx, const data::large_airports::Runway& rw)
   clipPointToOuterRing(x0, y0, &x1, &y1);
   clipPointToOuterRing(x1, y1, &x0, &y0);
 
-  gfx.drawWideLine(x0, y0, x1, y1, radar::kRunwayLineHalfWidth,
-                   radar::kColorRunway);
+  drawWideLineKeepClip(gfx, x0, y0, x1, y1, radar::kRunwayLineHalfWidth,
+                       radar::kColorRunway);
   return true;
 }
 

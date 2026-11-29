@@ -29,6 +29,7 @@ uint16_t kColorTagType = 0x5DFF;
 uint16_t kColorTagAltitude = 0xFFE0;
 uint16_t kColorRunway = 0x4D5F;
 uint16_t kColorRunwayLabel = 0x7DFF;
+uint16_t kColorSweep = 0x07E0;
 
 }  // namespace radar
 
@@ -182,9 +183,11 @@ void initPalette() {
   if (config::kDisplayRgbOrder) {
     radar::kColorAircraft =
         tft.color565(radar::kAircraftB, radar::kAircraftG, radar::kAircraftR);
+    radar::kColorSweep = tft.color565(radar::kSweepB, radar::kSweepG, radar::kSweepR);
   } else {
     radar::kColorAircraft =
         tft.color565(radar::kAircraftR, radar::kAircraftG, radar::kAircraftB);
+    radar::kColorSweep = tft.color565(radar::kSweepR, radar::kSweepG, radar::kSweepB);
   }
   radar::kColorTrackVector =
       tft.color565(radar::kTrackR, radar::kTrackG, radar::kTrackB);
@@ -220,14 +223,15 @@ void offsetKmFromCenter(float lat, float lon, float* dx_km, float* dy_km,
  * 1° ≈ 111 km projection as offsetKmFromCenter(), so it round-trips exactly.
  */
 void extrapolatedLatLon(const services::adsb::Aircraft& plane,
-                        unsigned long base_ms, float* lat, float* lon) {
+                        unsigned long base_ms, unsigned long now_ms, float* lat,
+                        float* lon) {
   *lat = plane.lat;
   *lon = plane.lon;
   if (base_ms == 0 || plane.gs_knots <= 0.0f) {
     return;
   }
   // Elapsed since the fix was measured = time since fetch + the fix's own age.
-  const unsigned long elapsed_ms = (millis() - base_ms) + plane.pos_age_ms;
+  const unsigned long elapsed_ms = (now_ms - base_ms) + plane.pos_age_ms;
   const float elapsed_h = static_cast<float>(elapsed_ms) / 3600000.0f;
   const float dist_km = plane.gs_knots * 1.852f * elapsed_h;  // knots -> km
   if (dist_km <= 0.0f) {
@@ -395,8 +399,8 @@ void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
   if (ex == tip_x && ey == tip_y) {
     return;
   }
-  s_draw->drawWideLine(tip_x, tip_y, ex, ey, radar::kAircraftTrackLineHalfWidth,
-                       color);
+  drawWideLineKeepClip(*s_draw, tip_x, tip_y, ex, ey,
+                       radar::kAircraftTrackLineHalfWidth, color);
 }
 
 void applyTagStyle() {
@@ -511,14 +515,22 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
   }
 }
 
-void drawAircraft() {
+// Sweep-only frames pass refresh = false: they redraw just a clipped box, so the
+// aircraft must stay where the last full frame put them, or a plane on the box
+// edge would show twice.
+void drawAircraft(bool refresh = true) {
   initLabelMetrics();
 
   // Snapshot under the adsb lock (the fetch may run on another thread).
   static services::adsb::Aircraft planes[services::adsb::kMaxAircraft];
-  unsigned long base_ms = 0;
-  const size_t n = services::adsb::snapshotAircraft(
-      planes, services::adsb::kMaxAircraft, &base_ms);
+  static size_t n = 0;
+  static unsigned long base_ms = 0;
+  static unsigned long now_ms = 0;
+  if (refresh) {
+    n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
+                                         &base_ms);
+    now_ms = millis();
+  }
 
   AircraftDrawItem items[services::adsb::kMaxAircraft];
   BeyondDotDrawItem dots[services::adsb::kMaxAircraft];
@@ -529,7 +541,7 @@ void drawAircraft() {
     // Dead-reckoned position for smooth motion between fetches.
     float lat = 0.0f;
     float lon = 0.0f;
-    extrapolatedLatLon(planes[i], base_ms, &lat, &lon);
+    extrapolatedLatLon(planes[i], base_ms, now_ms, &lat, &lon);
 
     float dx_km = 0.0f;
     float dy_km = 0.0f;
@@ -639,9 +651,9 @@ void drawRings(int cx, int cy, int outer_radius) {
 }
 
 void drawCrosshairs(int cx, int cy, int radius, uint16_t color) {
-  s_draw->drawWideLine(cx, cy - radius, cx, cy + radius,
+  drawWideLineKeepClip(*s_draw, cx, cy - radius, cx, cy + radius,
                        radar::kGridStrokeHalfWidth, color);
-  s_draw->drawWideLine(cx - radius, cy, cx + radius, cy,
+  drawWideLineKeepClip(*s_draw, cx - radius, cy, cx + radius, cy,
                        radar::kGridStrokeHalfWidth, color);
 }
 
@@ -672,6 +684,114 @@ void drawScaleLabel(int cx, int cy, int outer_radius) {
                                scaleLabelAnchorX(cx, outer_radius), cy);
 }
 
+/** Screen box (inclusive) the sweep wedge covers. */
+struct SweepBox {
+  int l = 0;
+  int t = 0;
+  int r = -1;
+  int b = -1;
+
+  bool empty() const { return r < l || b < t; }
+  void add(const SweepBox& o) {
+    if (o.empty()) {
+      return;
+    }
+    if (empty()) {
+      *this = o;
+      return;
+    }
+    l = std::min(l, o.l);
+    t = std::min(t, o.t);
+    r = std::max(r, o.r);
+    b = std::max(b, o.b);
+  }
+};
+
+float s_sweep_head_deg = 0.0f;
+SweepBox s_sweep_box;
+unsigned long s_last_sweep_ms = 0;
+
+float sweepHeadDeg(unsigned long now_ms) {
+  return static_cast<float>(now_ms % radar::kSweepPeriodMs) * 360.0f /
+         static_cast<float>(radar::kSweepPeriodMs);
+}
+
+SweepBox sweepBoxAt(float head_deg) {
+  constexpr int kSamples = 12;
+  constexpr int kPadPx = 2;  // leading edge line width + rounding
+  const int cx = radar::kCenterX;
+  const int cy = radar::kCenterY;
+  const int radius = radar::kGridOuterRadius;
+  SweepBox box;
+  box.l = box.r = cx;
+  box.t = box.b = cy;
+  for (int i = 0; i <= kSamples; ++i) {
+    const float deg = head_deg - radar::kSweepTrailDeg *
+                                     (static_cast<float>(i) / kSamples);
+    const float rad = (deg - 90.0f) * kDegToRad;
+    const int x = cx + static_cast<int>(lroundf(cosf(rad) * radius));
+    const int y = cy + static_cast<int>(lroundf(sinf(rad) * radius));
+    box.l = std::min(box.l, x);
+    box.t = std::min(box.t, y);
+    box.r = std::max(box.r, x);
+    box.b = std::max(box.b, y);
+  }
+  box.l = std::max(0, box.l - kPadPx);
+  box.t = std::max(0, box.t - kPadPx);
+  box.r = std::min(radar::kSize - 1, box.r + kPadPx);
+  box.b = std::min(radar::kSize - 1, box.b + kPadPx);
+  return box;
+}
+
+void sweepPoint(int cx, int cy, int radius, float deg, int* x, int* y) {
+  const float rad = (deg - 90.0f) * kDegToRad;  // compass: 0 = N, clockwise
+  *x = cx + static_cast<int>(lroundf(cosf(rad) * radius));
+  *y = cy + static_cast<int>(lroundf(sinf(rad) * radius));
+}
+
+// Drawn before the grid so rings, runways and labels stay readable on top of it.
+// Wedges are triangle fans and the edge is a plain line: fillArc and drawWideLine
+// do per-pixel float math, which is slow without an FPU.
+void drawSweep(int cx, int cy, int radius) {
+  if (!radar::sweepEnabled()) {
+    return;
+  }
+  constexpr float kMaxFanStepDeg = 4.0f;  // chord sags < 0.3 px at r = 107
+  const float head_deg = s_sweep_head_deg;
+  const float slice_deg =
+      radar::kSweepTrailDeg / static_cast<float>(radar::kSweepTrailSlices);
+  const int steps = std::max(1, static_cast<int>(ceilf(slice_deg / kMaxFanStepDeg)));
+  const float step_deg = slice_deg / static_cast<float>(steps);
+
+  int px = 0;
+  int py = 0;
+  sweepPoint(cx, cy, radius, head_deg, &px, &py);
+  for (int i = 0; i < radar::kSweepTrailSlices; ++i) {
+    const uint16_t color = tft.color565(0, radar::kSweepTrailG[i], 0);
+    const float start = head_deg - static_cast<float>(i) * slice_deg;
+    for (int s = 1; s <= steps; ++s) {
+      int nx = 0;
+      int ny = 0;
+      sweepPoint(cx, cy, radius, start - static_cast<float>(s) * step_deg, &nx, &ny);
+      s_draw->fillTriangle(cx, cy, px, py, nx, ny, color);
+      px = nx;
+      py = ny;
+    }
+  }
+
+  int hx = 0;
+  int hy = 0;
+  sweepPoint(cx, cy, radius, head_deg, &hx, &hy);
+  const int stroke =
+      std::max(1, static_cast<int>(radar::kSweepLineHalfWidth * 2.0f));
+  const bool steep = std::abs(hy - cy) > std::abs(hx - cx);
+  for (int k = 0; k < stroke; ++k) {
+    const int ox = steep ? k : 0;
+    const int oy = steep ? 0 : k;
+    s_draw->drawLine(cx + ox, cy + oy, hx + ox, hy + oy, radar::kColorSweep);
+  }
+}
+
 template <typename Gfx>
 void drawStaticGrid(Gfx& gfx) {
   initLabelMetrics();
@@ -682,6 +802,7 @@ void drawStaticGrid(Gfx& gfx) {
   const int grid_r = radar::kGridOuterRadius;
 
   gfx.fillScreen(radar::kColorBackground);
+  drawSweep(cx, cy, grid_r);
   drawRings(cx, cy, grid_r);
   drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);
   initPalette();
@@ -709,12 +830,40 @@ bool ensureFrameSprite() {
 // sprite, then blit it to the panel in a single pushSprite. Because the panel
 // is updated in one pass, labels never show an erase/redraw gap — no flicker.
 void renderFrame() {
+  s_sweep_head_deg = sweepHeadDeg(millis());
+  s_sweep_box = sweepBoxAt(s_sweep_head_deg);
   drawStaticGrid(s_frame);  // opens its own DrawScope(s_frame)
   {
     const DrawScope scope(s_frame);
     drawAircraft();
   }
   s_frame.pushSprite(0, 0);
+  tft.setTextDatum(textdatum_t::top_left);
+}
+
+// Sweep-only frame: redraw the whole scene clipped to the box the wedge left and
+// entered, then push just that box. Everything outside it is unchanged since the
+// last full frame, and aircraft reuse that frame's positions.
+void renderSweepFrame() {
+  s_sweep_head_deg = sweepHeadDeg(millis());
+  const SweepBox next = sweepBoxAt(s_sweep_head_deg);
+  SweepBox dirty = s_sweep_box;
+  dirty.add(next);
+  s_sweep_box = next;
+
+  const int w = dirty.r - dirty.l + 1;
+  const int h = dirty.b - dirty.t + 1;
+  s_frame.setClipRect(dirty.l, dirty.t, w, h);
+  drawStaticGrid(s_frame);
+  {
+    const DrawScope scope(s_frame);
+    drawAircraft(false);
+  }
+  s_frame.clearClipRect();
+
+  tft.setClipRect(dirty.l, dirty.t, w, h);
+  s_frame.pushSprite(0, 0);
+  tft.clearClipRect();
   tft.setTextDatum(textdatum_t::top_left);
 }
 
@@ -745,6 +894,18 @@ void radarDisplayRefreshAircraft() {
   }
 
   radarDisplayDraw();
+}
+
+void radarDisplayAnimate() {
+  if (!radar::sweepEnabled() || !s_frame_ready) {
+    return;
+  }
+  const unsigned long now = millis();
+  if (now - s_last_sweep_ms < radar::kSweepFrameIntervalMs) {
+    return;
+  }
+  s_last_sweep_ms = now;
+  renderSweepFrame();
 }
 
 }  // namespace ui

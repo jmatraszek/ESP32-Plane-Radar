@@ -122,6 +122,8 @@ void loop() {
       // its own task (adsbFetchTask).
       g_last_redraw_ms = millis();
       ui::radarDisplayRefreshAircraft();
+    } else {
+      ui::radarDisplayAnimate();
     }
   }
 

@@ -62,6 +62,17 @@ constexpr int kBeyondRingScreenMarginPx = 2;
 /** Target cap height (px) for aircraft tags (bold, slightly above scale label). */
 constexpr int kAircraftTagLabelHeightPx = 13;
 
+/** Radar sweep: one revolution, and the animation tick that drives it. */
+constexpr unsigned long kSweepPeriodMs = 8000;
+constexpr unsigned long kSweepFrameIntervalMs = 40;
+/** Trail behind the leading edge, drawn as one wedge per kSweepTrailG entry. */
+constexpr float kSweepTrailDeg = 30.0f;
+/** Trail green per wedge, head first. The frame buffer is RGB332, so green has
+ *  8 levels (n * 255 / 7); 109 is skipped because it is the grid's level. */
+constexpr uint8_t kSweepTrailG[] = {146, 73, 36};
+constexpr int kSweepTrailSlices = sizeof(kSweepTrailG) / sizeof(kSweepTrailG[0]);
+constexpr float kSweepLineHalfWidth = 1.0f;
+
 /** RGB565 palette targets (applied in initPalette). */
 constexpr uint8_t kBgR = 4;
 constexpr uint8_t kBgG = 10;
@@ -88,6 +99,10 @@ constexpr uint8_t kRunwayB = 170;
 constexpr uint8_t kRunwayLabelR = 110;
 constexpr uint8_t kRunwayLabelG = 210;
 constexpr uint8_t kRunwayLabelB = 230;
+/** Sweep leading edge. */
+constexpr uint8_t kSweepR = 40;
+constexpr uint8_t kSweepG = 220;
+constexpr uint8_t kSweepB = 90;
 
 extern uint16_t kColorBackground;
 extern uint16_t kColorGrid;
@@ -99,5 +114,6 @@ extern uint16_t kColorTagType;
 extern uint16_t kColorTagAltitude;
 extern uint16_t kColorRunway;
 extern uint16_t kColorRunwayLabel;
+extern uint16_t kColorSweep;
 
 }  // namespace ui::radar
