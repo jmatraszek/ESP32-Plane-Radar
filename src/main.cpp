@@ -67,7 +67,13 @@ void adsbFetchTask(void*) {
 }  // namespace
 
 void setup() {
+  // USB CDC: once plugged in, every write blocks up to 100 ms when no host app
+  // drains the port, which froze the radar while the serial monitor was closed.
+  // Never block; a bigger buffer keeps whole log lines while a monitor reads.
+  // The buffer must exist before begin(): resizing it later races the USB ISR.
+  Serial.setTxBufferSize(2048);
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
   delay(500);
   Serial.println();
   Serial.println("Plane Radar");
