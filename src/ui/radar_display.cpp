@@ -650,11 +650,14 @@ void drawRings(int cx, int cy, int outer_radius) {
   }
 }
 
+// Axis-aligned, so plain rects match drawWideLine without its per-pixel float
+// math (the C3 has no FPU).
 void drawCrosshairs(int cx, int cy, int radius, uint16_t color) {
-  drawWideLineKeepClip(*s_draw, cx, cy - radius, cx, cy + radius,
-                       radar::kGridStrokeHalfWidth, color);
-  drawWideLineKeepClip(*s_draw, cx - radius, cy, cx + radius, cy,
-                       radar::kGridStrokeHalfWidth, color);
+  const int stroke =
+      std::max(1, static_cast<int>(radar::kGridStrokeHalfWidth * 2.0f));
+  const int off = stroke / 2;
+  s_draw->fillRect(cx - off, cy - radius, stroke, radius * 2 + 1, color);
+  s_draw->fillRect(cx - radius, cy - off, radius * 2 + 1, stroke, color);
 }
 
 void drawCenterDot(int cx, int cy) {
