@@ -610,7 +610,8 @@ void applyScaleStyle() {
 void drawCardinalLabel(const char* text, int x, int y, textdatum_t datum) {
   applyCardinalStyle();
   s_draw->setTextDatum(datum);
-  s_draw->setTextColor(radar::kColorLabel, radar::kColorBackground);
+  // Transparent: the sweep passes under the labels, so no background box.
+  s_draw->setTextColor(radar::kColorLabel);
   s_draw->drawString(text, x, y);
 }
 
@@ -742,7 +743,7 @@ SweepBox sweepBoxAt(float head_deg) {
   constexpr int kPadPx = 2;  // leading edge line width + rounding
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
-  const int radius = radar::kGridOuterRadius;
+  const int radius = radar::kSweepRadius;
   SweepBox box;
   box.l = box.r = cx;
   box.t = box.b = cy;
@@ -777,7 +778,7 @@ void drawSweep(int cx, int cy, int radius) {
   if (!radar::sweepEnabled()) {
     return;
   }
-  constexpr float kMaxFanStepDeg = 4.0f;  // chord sags < 0.3 px at r = 107
+  constexpr float kMaxFanStepDeg = 4.0f;  // chord sags < 0.3 px at r = 120
   const float head_deg = s_sweep_head_deg;
   const float slice_deg =
       radar::kSweepTrailDeg / static_cast<float>(radar::kSweepTrailSlices);
@@ -825,7 +826,7 @@ void drawStaticGrid(Gfx& gfx) {
   phaseMark();
   gfx.fillScreen(radar::kColorBackground);
   phaseEnd(kPhClear);
-  drawSweep(cx, cy, grid_r);
+  drawSweep(cx, cy, radar::kSweepRadius);
   phaseEnd(kPhSweep);
   drawRings(cx, cy, grid_r);
   drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);

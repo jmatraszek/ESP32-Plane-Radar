@@ -73,6 +73,8 @@ constexpr float kSweepTrailDeg = 30.0f;
 constexpr uint8_t kSweepTrailG[] = {219, 182, 146, 109, 73, 36};
 constexpr int kSweepTrailSlices = sizeof(kSweepTrailG) / sizeof(kSweepTrailG[0]);
 constexpr float kSweepLineHalfWidth = 1.0f;
+/** Sweep reaches the screen rim, past the outer ring and the N/E/S/W labels. */
+constexpr int kSweepRadius = kSize / 2;
 
 /** RGB565 palette targets (applied in initPalette). */
 constexpr uint8_t kBgR = 4;
