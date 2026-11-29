@@ -68,8 +68,9 @@ constexpr unsigned long kSweepFrameIntervalMs = 40;
 /** Trail behind the leading edge, drawn as one wedge per kSweepTrailG entry. */
 constexpr float kSweepTrailDeg = 30.0f;
 /** Trail green per wedge, head first. The frame buffer is RGB332, so green has
- *  8 levels (n * 255 / 7); 109 is skipped because it is the grid's level. */
-constexpr uint8_t kSweepTrailG[] = {146, 73, 36};
+ *  8 levels (n * 255 / 7): the trail takes the six between black and the edge.
+ *  109 is also the grid's level, so rings fade out in that one wedge. */
+constexpr uint8_t kSweepTrailG[] = {219, 182, 146, 109, 73, 36};
 constexpr int kSweepTrailSlices = sizeof(kSweepTrailG) / sizeof(kSweepTrailG[0]);
 constexpr float kSweepLineHalfWidth = 1.0f;
 
@@ -101,7 +102,7 @@ constexpr uint8_t kRunwayLabelG = 210;
 constexpr uint8_t kRunwayLabelB = 230;
 /** Sweep leading edge. */
 constexpr uint8_t kSweepR = 40;
-constexpr uint8_t kSweepG = 220;
+constexpr uint8_t kSweepG = 255;  // level above the trail's brightest wedge
 constexpr uint8_t kSweepB = 90;
 
 extern uint16_t kColorBackground;
