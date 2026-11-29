@@ -50,6 +50,9 @@ constexpr double kDefaultRadarLon = 4.9041;
 
 /** Poll adsb.fi (API public limit: 1 req/s). */
 constexpr unsigned long kAdsbFetchIntervalMs = 5000;
+/** Hide aircraft when no fetch has succeeded for this long (several failed
+ *  polls), instead of dead-reckoning old positions indefinitely. */
+constexpr unsigned long kAdsbStaleMs = 30000;
 /** Redraw cadence; aircraft are dead-reckoned along their track/speed so motion
  *  is smooth. ~4 Hz = 250 ms (panel scanout caps at ~24 Hz; the full-frame
  *  recompose+present is the practical limit ~10-15 Hz). */

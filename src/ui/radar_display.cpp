@@ -610,9 +610,14 @@ void drawAircraft(const ScreenBox* dirty = nullptr) {
 
   // Snapshot under the adsb lock (the fetch may run on another thread).
   unsigned long base_ms = 0;
-  const size_t n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
+  size_t n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
                                               &base_ms);
   const unsigned long now_ms = millis();
+  // Fetches keep failing (adsb.fi down, rate limit, DNS) while Wi-Fi is up:
+  // hide the aircraft rather than dead-reckon old positions forever.
+  if (base_ms != 0 && now_ms - base_ms > config::kAdsbStaleMs) {
+    n = 0;
+  }
   draw_count = 0;
   dot_count = 0;
 
