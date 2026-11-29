@@ -1,6 +1,13 @@
 # Plane Radar
 
 > **Personal fork.** Based on upstream [MatixYo/ESP32-Plane-Radar](https://github.com/MatixYo/ESP32-Plane-Radar), with selected features ported from the [aroyer-qc fork](https://github.com/aroyer-qc/ESP32-Plane-Radar).
+>
+> **Changes from upstream** (made with [Claude Code](https://claude.com/claude-code)):
+>
+> - **Metric altitude** (from aroyer-qc): portal checkbox "Display altitude in meters".
+> - **Radar sweep** (idea from aroyer-qc, reimplemented): portal checkbox "Animate the radar sweep", on by default. Sweep frames redraw and push only the area the sweep crosses, at up to 25 fps.
+> - **Faster rendering**: crosshairs drawn as rects, and nearby runways cached instead of scanning the whole table every frame.
+> - **Smoother fetches**: the ADS-B fetch runs below the render loop's priority, so the TLS handshake no longer freezes the display.
 
 <img width="800" height="450" alt="plane-radar" src="https://github.com/user-attachments/assets/716d0992-dab8-47ba-8f1a-2aec7f607419" />
 
