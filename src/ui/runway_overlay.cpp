@@ -18,9 +18,18 @@ namespace {
 constexpr float kKmPerDeg = 111.0f;
 constexpr float kDegToRad = 3.14159265f / 180.0f;
 constexpr size_t kMaxAirportLabels = 32;
+constexpr size_t kMaxNearbyRunways = 64;
 
-bool s_in_range[data::large_airports::kAirportCount];
 bool s_label_pending[data::large_airports::kAirportCount];
+
+// Runways of airports within the fetch radius. Scanning all of them costs ~60 ms
+// of soft-float math on the C3, so only rescan when the centre or range changes.
+uint16_t s_nearby_runways[kMaxNearbyRunways];
+size_t s_nearby_count = 0;
+bool s_nearby_valid = false;
+double s_nearby_lat = 0.0;
+double s_nearby_lon = 0.0;
+float s_nearby_radius_km = 0.0f;
 
 bool s_runway_label_ready = false;
 bool s_runway_label_use_vlw = false;
@@ -247,6 +256,37 @@ void drawAirportLabel(lgfx::LGFXBase& gfx,
   drawBoldRunwayLabel(gfx, ap.ident, lx, ly);
 }
 
+void refreshNearbyRunways(float radius_km) {
+  const double lat = services::location::lat();
+  const double lon = services::location::lon();
+  if (s_nearby_valid && lat == s_nearby_lat && lon == s_nearby_lon &&
+      radius_km == s_nearby_radius_km) {
+    return;
+  }
+  static bool in_range[data::large_airports::kAirportCount];
+  for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
+    const auto& ap = data::large_airports::kAirports[i];
+    float dx_km = 0.0f;
+    float dy_km = 0.0f;
+    float dist_km = 0.0f;
+    offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km, &dy_km,
+                       &dist_km);
+    in_range[i] = (dist_km <= radius_km);
+  }
+  s_nearby_count = 0;
+  for (size_t i = 0; i < data::large_airports::kRunwayCount &&
+                     s_nearby_count < kMaxNearbyRunways;
+       ++i) {
+    if (in_range[data::large_airports::kRunways[i].airport_idx]) {
+      s_nearby_runways[s_nearby_count++] = static_cast<uint16_t>(i);
+    }
+  }
+  s_nearby_lat = lat;
+  s_nearby_lon = lon;
+  s_nearby_radius_km = radius_km;
+  s_nearby_valid = true;
+}
+
 }  // namespace
 
 void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
@@ -254,31 +294,19 @@ void drawLargeAirportRunways(lgfx::LGFXBase& gfx) {
     return;
   }
   displayFontEnsureLoaded(gfx);
-  const float radius_km = radar::fetchRadiusKm();
+  refreshNearbyRunways(radar::fetchRadiusKm());
 
   uint16_t label_airports[kMaxAirportLabels];
   size_t label_count = 0;
 
-  for (size_t i = 0; i < data::large_airports::kAirportCount; ++i) {
-    s_in_range[i] = false;
-    s_label_pending[i] = false;
+  for (size_t n = 0; n < s_nearby_count; ++n) {
+    s_label_pending[data::large_airports::kRunways[s_nearby_runways[n]].airport_idx] =
+        false;
   }
 
-  for (size_t i = 0; i < data::large_airports::kRunwayCount; ++i) {
-    const auto& rw = data::large_airports::kRunways[i];
+  for (size_t n = 0; n < s_nearby_count; ++n) {
+    const auto& rw = data::large_airports::kRunways[s_nearby_runways[n]];
     const uint16_t ap_idx = rw.airport_idx;
-    if (!s_in_range[ap_idx]) {
-      const auto& ap = data::large_airports::kAirports[ap_idx];
-      float dx_km = 0.0f;
-      float dy_km = 0.0f;
-      float dist_km = 0.0f;
-      offsetKmFromCenter(e7ToDeg(ap.lat_e7), e7ToDeg(ap.lon_e7), &dx_km, &dy_km,
-                         &dist_km);
-      s_in_range[ap_idx] = (dist_km <= radius_km);
-    }
-    if (!s_in_range[ap_idx]) {
-      continue;
-    }
     if (!drawRunwayLine(gfx, rw)) {
       continue;
     }
