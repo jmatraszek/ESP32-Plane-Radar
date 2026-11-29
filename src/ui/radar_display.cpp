@@ -380,6 +380,19 @@ void drawHeadingTriangle(int cx, int cy, float heading_deg, uint16_t color) {
                        base_x - wing_x, base_y - wing_y, color);
 }
 
+/** Line of `half_width * 2` px, as parallel 1-px lines offset across its minor
+ *  axis. Integer only: drawWideLine does per-pixel float math, which is slow
+ *  without an FPU (~1 ms per speed vector). */
+void drawStrokeLine(int x0, int y0, int x1, int y1, float half_width, uint16_t color) {
+  const int stroke = std::max(1, static_cast<int>(half_width * 2.0f));
+  const bool steep = std::abs(y1 - y0) > std::abs(x1 - x0);
+  for (int k = 0; k < stroke; ++k) {
+    const int ox = steep ? k : 0;
+    const int oy = steep ? 0 : k;
+    s_draw->drawLine(x0 + ox, y0 + oy, x1 + ox, y1 + oy, color);
+  }
+}
+
 void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
                      float gs_knots, uint16_t color) {
   const int len = speedLineLengthPx(gs_knots);
@@ -399,9 +412,43 @@ void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
   if (ex == tip_x && ey == tip_y) {
     return;
   }
-  drawWideLineKeepClip(*s_draw, tip_x, tip_y, ex, ey,
-                       radar::kAircraftTrackLineHalfWidth, color);
+  drawStrokeLine(tip_x, tip_y, ex, ey, radar::kAircraftTrackLineHalfWidth, color);
 }
+
+/** Screen box (inclusive): the area a sweep frame redraws, or what an aircraft
+ *  covers. */
+struct ScreenBox {
+  int l = 0;
+  int t = 0;
+  int r = -1;
+  int b = -1;
+
+  static ScreenBox around(int x, int y, int radius) {
+    ScreenBox box;
+    box.l = x - radius;
+    box.t = y - radius;
+    box.r = x + radius;
+    box.b = y + radius;
+    return box;
+  }
+  bool empty() const { return r < l || b < t; }
+  bool intersects(const ScreenBox& o) const {
+    return !empty() && !o.empty() && l <= o.r && o.l <= r && t <= o.b && o.t <= b;
+  }
+  void add(const ScreenBox& o) {
+    if (o.empty()) {
+      return;
+    }
+    if (empty()) {
+      *this = o;
+      return;
+    }
+    l = std::min(l, o.l);
+    t = std::min(t, o.t);
+    r = std::max(r, o.r);
+    b = std::max(b, o.b);
+  }
+};
 
 void applyTagStyle() {
   if (s_tag_use_vlw) {
@@ -432,11 +479,12 @@ int collectTagLines(const services::adsb::Aircraft& plane, TagLine* out) {
   return n;
 }
 
-void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane) {
+/** Returns the box the tag covers (empty when every line is hidden). */
+ScreenBox drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane) {
   TagLine lines[3];
   const int line_count = collectTagLines(plane, lines);
   if (line_count == 0) {
-    return;
+    return {};
   }
   initTagLabelMetrics();
   applyTagStyle();
@@ -467,6 +515,13 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane) {
   }
   ly = std::max(1, std::min(ly, radar::kSize - block_h - 1));
 
+  constexpr int kGlyphOverhangPx = 2;  // smooth-font antialiasing past the advance
+  ScreenBox box;
+  box.l = (tag_on_right ? anchor_x : anchor_x - block_w) - kGlyphOverhangPx;
+  box.r = (tag_on_right ? anchor_x + block_w : anchor_x) + kGlyphOverhangPx;
+  box.t = ly - kGlyphOverhangPx;
+  box.b = ly + block_h + kGlyphOverhangPx;
+
   for (int i = 0; i < line_count; ++i) {
     if (lines[i].text[0] != '\0') {
       s_draw->setTextColor(lines[i].color, radar::kColorBackground);
@@ -474,6 +529,7 @@ void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane) {
     }
     ly += line_h;
   }
+  return box;
 }
 
 struct AircraftDrawItem {
@@ -481,6 +537,8 @@ struct AircraftDrawItem {
   int x = 0;
   int y = 0;
   int dist_sq = 0;
+  ScreenBox symbol_box;  // triangle + speed vector
+  ScreenBox tag_box;
 };
 
 struct BeyondDotDrawItem {
@@ -513,27 +571,50 @@ void sortBeyondDotsFarFirst(BeyondDotDrawItem* items, size_t count) {
   }
 }
 
-// Sweep-only frames pass refresh = false: they redraw just a clipped box, so the
-// aircraft must stay where the last full frame put them, or a plane on the box
-// edge would show twice.
-void drawAircraft(bool refresh = true) {
+// Full frames (dirty == nullptr) dead-reckon every aircraft and remember where
+// each one was drawn. Sweep frames redraw only a clipped box, so they reuse those
+// positions (a plane on the box edge would otherwise show twice) and skip every
+// aircraft that does not overlap the box.
+void drawAircraft(const ScreenBox* dirty = nullptr) {
   initLabelMetrics();
 
-  // Snapshot under the adsb lock (the fetch may run on another thread).
   static services::adsb::Aircraft planes[services::adsb::kMaxAircraft];
-  static size_t n = 0;
-  static unsigned long base_ms = 0;
-  static unsigned long now_ms = 0;
-  if (refresh) {
-    n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
-                                         &base_ms);
-    now_ms = millis();
+  static AircraftDrawItem items[services::adsb::kMaxAircraft];
+  static BeyondDotDrawItem dots[services::adsb::kMaxAircraft];
+  static size_t draw_count = 0;
+  static size_t dot_count = 0;
+
+  if (dirty != nullptr) {
+    for (size_t d = 0; d < dot_count; ++d) {
+      if (ScreenBox::around(dots[d].x, dots[d].y, radar::kBeyondRingDotRadiusPx + 1)
+              .intersects(*dirty)) {
+        drawBeyondRingDot(dots[d].x, dots[d].y);
+      }
+    }
+    for (size_t d = 0; d < draw_count; ++d) {
+      const AircraftDrawItem& item = items[d];
+      if (item.symbol_box.intersects(*dirty)) {
+        const services::adsb::Aircraft& plane = planes[item.index];
+        drawSpeedVector(item.x, item.y, plane.nose_deg, plane.track_deg,
+                        plane.gs_knots, radar::kColorTrackVector);
+        drawHeadingTriangle(item.x, item.y, plane.nose_deg, radar::kColorAircraft);
+      }
+    }
+    for (size_t d = 0; d < draw_count; ++d) {
+      if (items[d].tag_box.intersects(*dirty)) {
+        drawAircraftTag(items[d].x, items[d].y, planes[items[d].index]);
+      }
+    }
+    return;
   }
 
-  AircraftDrawItem items[services::adsb::kMaxAircraft];
-  BeyondDotDrawItem dots[services::adsb::kMaxAircraft];
-  size_t draw_count = 0;
-  size_t dot_count = 0;
+  // Snapshot under the adsb lock (the fetch may run on another thread).
+  unsigned long base_ms = 0;
+  const size_t n = services::adsb::snapshotAircraft(planes, services::adsb::kMaxAircraft,
+                                              &base_ms);
+  const unsigned long now_ms = millis();
+  draw_count = 0;
+  dot_count = 0;
 
   for (size_t i = 0; i < n; ++i) {
     // Dead-reckoned position for smooth motion between fetches.
@@ -576,16 +657,18 @@ void drawAircraft(bool refresh = true) {
 
   sortDrawItemsFarFirst(items, draw_count);
   for (size_t d = 0; d < draw_count; ++d) {
-    const size_t i = items[d].index;
-    const int x = items[d].x;
-    const int y = items[d].y;
-    drawSpeedVector(x, y, planes[i].nose_deg, planes[i].track_deg,
-                    planes[i].gs_knots, radar::kColorTrackVector);
-    drawHeadingTriangle(x, y, planes[i].nose_deg, radar::kColorAircraft);
+    AircraftDrawItem& item = items[d];
+    const services::adsb::Aircraft& plane = planes[item.index];
+    drawSpeedVector(item.x, item.y, plane.nose_deg, plane.track_deg, plane.gs_knots,
+                    radar::kColorTrackVector);
+    drawHeadingTriangle(item.x, item.y, plane.nose_deg, radar::kColorAircraft);
+    // Nose plus the speed vector from its tip, plus the line width and rounding.
+    const int reach = radar::kAircraftNoseLenPx + radar::kAircraftTailHalfPx +
+                      speedLineLengthPx(plane.gs_knots) + 2;
+    item.symbol_box = ScreenBox::around(item.x, item.y, reach);
   }
   for (size_t d = 0; d < draw_count; ++d) {
-    const size_t i = items[d].index;
-    drawAircraftTag(items[d].x, items[d].y, planes[i]);
+    items[d].tag_box = drawAircraftTag(items[d].x, items[d].y, planes[items[d].index]);
   }
 }
 
@@ -686,31 +769,8 @@ void drawScaleLabel(int cx, int cy, int outer_radius) {
                                scaleLabelAnchorX(cx, outer_radius), cy);
 }
 
-/** Screen box (inclusive) the sweep wedge covers. */
-struct SweepBox {
-  int l = 0;
-  int t = 0;
-  int r = -1;
-  int b = -1;
-
-  bool empty() const { return r < l || b < t; }
-  void add(const SweepBox& o) {
-    if (o.empty()) {
-      return;
-    }
-    if (empty()) {
-      *this = o;
-      return;
-    }
-    l = std::min(l, o.l);
-    t = std::min(t, o.t);
-    r = std::max(r, o.r);
-    b = std::max(b, o.b);
-  }
-};
-
 float s_sweep_head_deg = 0.0f;
-SweepBox s_sweep_box;
+ScreenBox s_sweep_box;
 unsigned long s_last_sweep_ms = 0;
 
 float sweepHeadDeg(unsigned long now_ms) {
@@ -719,14 +779,14 @@ float sweepHeadDeg(unsigned long now_ms) {
          static_cast<float>(period_ms);
 }
 
-SweepBox sweepBoxAt(float head_deg) {
+ScreenBox sweepBoxAt(float head_deg) {
   constexpr int kSamples = 12;
   constexpr int kPadPx = 2;  // leading edge line width + rounding
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int radius = radar::kSweepRadius;
   const float trail_deg = radar::sweepTrailDeg();
-  SweepBox box;
+  ScreenBox box;
   box.l = box.r = cx;
   box.t = box.b = cy;
   for (int i = 0; i <= kSamples; ++i) {
@@ -786,14 +846,7 @@ void drawSweep(int cx, int cy, int radius) {
   int hx = 0;
   int hy = 0;
   sweepPoint(cx, cy, radius, head_deg, &hx, &hy);
-  const int stroke =
-      std::max(1, static_cast<int>(radar::kSweepLineHalfWidth * 2.0f));
-  const bool steep = std::abs(hy - cy) > std::abs(hx - cx);
-  for (int k = 0; k < stroke; ++k) {
-    const int ox = steep ? k : 0;
-    const int oy = steep ? 0 : k;
-    s_draw->drawLine(cx + ox, cy + oy, hx + ox, hy + oy, radar::kColorSweep);
-  }
+  drawStrokeLine(cx, cy, hx, hy, radar::kSweepLineHalfWidth, radar::kColorSweep);
 }
 
 template <typename Gfx>
@@ -850,8 +903,8 @@ void renderFrame() {
 // last full frame, and aircraft reuse that frame's positions.
 void renderSweepFrame() {
   s_sweep_head_deg = sweepHeadDeg(millis());
-  const SweepBox next = sweepBoxAt(s_sweep_head_deg);
-  SweepBox dirty = s_sweep_box;
+  const ScreenBox next = sweepBoxAt(s_sweep_head_deg);
+  ScreenBox dirty = s_sweep_box;
   dirty.add(next);
   s_sweep_box = next;
 
@@ -861,7 +914,7 @@ void renderSweepFrame() {
   drawStaticGrid(s_frame);
   {
     const DrawScope scope(s_frame);
-    drawAircraft(false);
+    drawAircraft(&dirty);
   }
   s_frame.clearClipRect();
 

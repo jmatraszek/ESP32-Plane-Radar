@@ -7,7 +7,7 @@
 > - **Metric altitude** (from aroyer-qc): portal checkbox "Display altitude in meters".
 > - **Radar sweep** (idea from aroyer-qc, reimplemented): portal checkbox "Animate the radar sweep", on by default, with the revolution time (3-30 s, default 8) and trail length (10-60°, default 30) as portal fields. Sweep frames redraw and push only the area the sweep crosses, at up to 25 fps.
 > - **Aircraft tag lines**: portal checkboxes to show or hide the callsign, type and altitude next to each aircraft; hidden lines take no space.
-> - **Faster rendering**: crosshairs drawn as rects, and nearby runways cached instead of scanning the whole table every frame.
+> - **Faster rendering**: crosshairs drawn as rects, nearby runways cached instead of scanning the whole table every frame, speed vectors drawn as plain lines, and sweep frames redraw only the aircraft the sweep crosses. With 16 aircraft on screen a sweep frame takes ~20 ms instead of ~50 ms.
 > - **Smoother fetches**: the ADS-B fetch runs below the render loop's priority, so the TLS handshake no longer freezes the display.
 
 <img width="800" height="450" alt="plane-radar" src="https://github.com/user-attachments/assets/716d0992-dab8-47ba-8f1a-2aec7f607419" />
