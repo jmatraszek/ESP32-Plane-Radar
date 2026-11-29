@@ -51,6 +51,10 @@ bool altitudeMeters();
 bool sweepEnabled();
 /** Sweep revolution time (ms) and trail width (degrees), from the portal. */
 unsigned long sweepPeriodMs();
+/** Which aircraft tag lines are shown (callsign, type, altitude). */
+bool tagShowCallsign();
+bool tagShowType();
+bool tagShowAltitude();
 float sweepTrailDeg();
 /** WiFi portal checkbox: "T" = miles, otherwise km. */
 void saveMilesFromPortal(const char* checkbox_value);
@@ -59,6 +63,8 @@ void saveAltitudeUnitsFromPortal(const char* checkbox_value);
 void saveSweepFromPortal(const char* checkbox_value);
 /** WiFi portal number fields; out-of-range values are clamped, junk is ignored. */
 void saveSweepPeriodFromPortal(const char* seconds);
+void saveTagLinesFromPortal(const char* callsign_checkbox, const char* type_checkbox,
+                            const char* altitude_checkbox);
 void saveSweepTrailFromPortal(const char* degrees);
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles);
 void formatCurrentRing3Label(char* buf, size_t len);

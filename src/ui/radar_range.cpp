@@ -20,6 +20,9 @@ constexpr char kPrefsAltMetersKey[] = "altMeters";
 constexpr char kPrefsSweepKey[] = "sweep";
 constexpr char kPrefsSweepPeriodKey[] = "sweepSec";
 constexpr char kPrefsSweepTrailKey[] = "sweepDeg";
+constexpr char kPrefsTagCallsignKey[] = "tagCall";
+constexpr char kPrefsTagTypeKey[] = "tagType";
+constexpr char kPrefsTagAltitudeKey[] = "tagAlt";
 constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
@@ -31,6 +34,9 @@ bool s_alt_meters = false;
 bool s_sweep = true;
 uint8_t s_sweep_period_s = kSweepPeriodDefaultS;
 uint8_t s_sweep_trail_deg = kSweepTrailDefaultDeg;
+bool s_tag_callsign = true;
+bool s_tag_type = true;
+bool s_tag_altitude = true;
 
 void saveRangeIndex() {
   if (!s_prefs.begin(kPrefsNamespace, false)) {
@@ -78,6 +84,16 @@ void saveSweepShape() {
   }
   s_prefs.putUChar(kPrefsSweepPeriodKey, s_sweep_period_s);
   s_prefs.putUChar(kPrefsSweepTrailKey, s_sweep_trail_deg);
+  s_prefs.end();
+}
+
+void saveTagLines() {
+  if (!s_prefs.begin(kPrefsNamespace, false)) {
+    return;
+  }
+  s_prefs.putBool(kPrefsTagCallsignKey, s_tag_callsign);
+  s_prefs.putBool(kPrefsTagTypeKey, s_tag_type);
+  s_prefs.putBool(kPrefsTagAltitudeKey, s_tag_altitude);
   s_prefs.end();
 }
 
@@ -130,6 +146,9 @@ void rangeInit() {
   s_sweep_trail_deg =
       clampU8(s_prefs.getUChar(kPrefsSweepTrailKey, kSweepTrailDefaultDeg),
               kSweepTrailMinDeg, kSweepTrailMaxDeg);
+  s_tag_callsign = s_prefs.getBool(kPrefsTagCallsignKey, true);
+  s_tag_type = s_prefs.getBool(kPrefsTagTypeKey, true);
+  s_tag_altitude = s_prefs.getBool(kPrefsTagAltitudeKey, true);
   s_prefs.end();
 }
 
@@ -160,6 +179,12 @@ bool sweepEnabled() { return s_sweep; }
 unsigned long sweepPeriodMs() { return s_sweep_period_s * 1000UL; }
 
 float sweepTrailDeg() { return static_cast<float>(s_sweep_trail_deg); }
+
+bool tagShowCallsign() { return s_tag_callsign; }
+
+bool tagShowType() { return s_tag_type; }
+
+bool tagShowAltitude() { return s_tag_altitude; }
 
 void saveMilesFromPortal(const char* checkbox_value) {
   s_use_miles = portalCheckboxChecked(checkbox_value);
@@ -205,6 +230,17 @@ void saveSweepTrailFromPortal(const char* degrees) {
   Serial.printf("Sweep trail: %u deg\n", s_sweep_trail_deg);
 }
 
+void saveTagLinesFromPortal(const char* callsign_checkbox, const char* type_checkbox,
+                            const char* altitude_checkbox) {
+  s_tag_callsign = portalCheckboxChecked(callsign_checkbox);
+  s_tag_type = portalCheckboxChecked(type_checkbox);
+  s_tag_altitude = portalCheckboxChecked(altitude_checkbox);
+  saveTagLines();
+  Serial.printf("Aircraft tags: callsign %s, type %s, altitude %s\n",
+                s_tag_callsign ? "on" : "off", s_tag_type ? "on" : "off",
+                s_tag_altitude ? "on" : "off");
+}
+
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles) {
   if (use_miles) {
     const int mi = static_cast<int>(lroundf(ring3_km / kKmPerMile));
@@ -226,6 +262,9 @@ void unitsReset() {
   s_sweep = true;
   s_sweep_period_s = kSweepPeriodDefaultS;
   s_sweep_trail_deg = kSweepTrailDefaultDeg;
+  s_tag_callsign = true;
+  s_tag_type = true;
+  s_tag_altitude = true;
   if (s_prefs.begin(kPrefsNamespace, false)) {
     s_prefs.remove(kPrefsMilesKey);
     s_prefs.remove(kPrefsRunwaysKey);
@@ -233,6 +272,9 @@ void unitsReset() {
     s_prefs.remove(kPrefsSweepKey);
     s_prefs.remove(kPrefsSweepPeriodKey);
     s_prefs.remove(kPrefsSweepTrailKey);
+    s_prefs.remove(kPrefsTagCallsignKey);
+    s_prefs.remove(kPrefsTagTypeKey);
+    s_prefs.remove(kPrefsTagAltitudeKey);
     s_prefs.end();
   }
 }

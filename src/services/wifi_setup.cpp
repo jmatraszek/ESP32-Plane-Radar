@@ -94,6 +94,20 @@ char s_sweep_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_sweep("sweep", "Animate the radar sweep", "T", 2,
                                    s_sweep_checkbox_attrs, WFM_LABEL_AFTER);
 
+char s_tag_callsign_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_tag_callsign("tag_callsign", "Show aircraft callsign", "T",
+                                          2, s_tag_callsign_checkbox_attrs,
+                                          WFM_LABEL_AFTER);
+
+char s_tag_type_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_tag_type("tag_type", "Show aircraft type", "T", 2,
+                                      s_tag_type_checkbox_attrs, WFM_LABEL_AFTER);
+
+char s_tag_altitude_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_tag_altitude("tag_altitude", "Show aircraft altitude", "T",
+                                          2, s_tag_altitude_checkbox_attrs,
+                                          WFM_LABEL_AFTER);
+
 // Limits match ui::radar's clamps (radar_theme.h); the browser enforces them too.
 constexpr int kSweepParamLen = 4;
 constexpr char kSweepPeriodAttrs[] = " type=\"number\" min=\"3\" max=\"30\" step=\"1\"";
@@ -122,6 +136,15 @@ void refreshPortalParamValues() {
   snprintf(s_sweep_checkbox_attrs, sizeof(s_sweep_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::sweepEnabled() ? " checked" : "");
   s_param_sweep.setValue("T", 2);
+  snprintf(s_tag_callsign_checkbox_attrs, sizeof(s_tag_callsign_checkbox_attrs),
+           "type=\"checkbox\"%s", ui::radar::tagShowCallsign() ? " checked" : "");
+  s_param_tag_callsign.setValue("T", 2);
+  snprintf(s_tag_type_checkbox_attrs, sizeof(s_tag_type_checkbox_attrs),
+           "type=\"checkbox\"%s", ui::radar::tagShowType() ? " checked" : "");
+  s_param_tag_type.setValue("T", 2);
+  snprintf(s_tag_altitude_checkbox_attrs, sizeof(s_tag_altitude_checkbox_attrs),
+           "type=\"checkbox\"%s", ui::radar::tagShowAltitude() ? " checked" : "");
+  s_param_tag_altitude.setValue("T", 2);
   char sweep_buf[kSweepParamLen + 1];
   snprintf(sweep_buf, sizeof(sweep_buf), "%lu", ui::radar::sweepPeriodMs() / 1000UL);
   s_param_sweep_period.setValue(sweep_buf, kSweepParamLen);
@@ -138,6 +161,9 @@ void onPortalParamsSaved() {
   ui::radar::saveMilesFromPortal(s_param_miles.getValue());
   ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
   ui::radar::saveAltitudeUnitsFromPortal(s_param_alt_meters.getValue());
+  ui::radar::saveTagLinesFromPortal(s_param_tag_callsign.getValue(),
+                                    s_param_tag_type.getValue(),
+                                    s_param_tag_altitude.getValue());
   ui::radar::saveSweepFromPortal(s_param_sweep.getValue());
   ui::radar::saveSweepPeriodFromPortal(s_param_sweep_period.getValue());
   ui::radar::saveSweepTrailFromPortal(s_param_sweep_trail.getValue());
@@ -152,6 +178,9 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_miles);
   wm.addParameter(&s_param_alt_meters);
   wm.addParameter(&s_param_runways);
+  wm.addParameter(&s_param_tag_callsign);
+  wm.addParameter(&s_param_tag_type);
+  wm.addParameter(&s_param_tag_altitude);
   wm.addParameter(&s_param_sweep);
   wm.addParameter(&s_param_sweep_period);
   wm.addParameter(&s_param_sweep_trail);

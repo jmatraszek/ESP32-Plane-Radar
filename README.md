@@ -6,6 +6,7 @@
 >
 > - **Metric altitude** (from aroyer-qc): portal checkbox "Display altitude in meters".
 > - **Radar sweep** (idea from aroyer-qc, reimplemented): portal checkbox "Animate the radar sweep", on by default, with the revolution time (3-30 s, default 8) and trail length (10-60°, default 30) as portal fields. Sweep frames redraw and push only the area the sweep crosses, at up to 25 fps.
+> - **Aircraft tag lines**: portal checkboxes to show or hide the callsign, type and altitude next to each aircraft; hidden lines take no space.
 > - **Faster rendering**: crosshairs drawn as rects, and nearby runways cached instead of scanning the whole table every frame.
 > - **Smoother fetches**: the ADS-B fetch runs below the render loop's priority, so the TLS handshake no longer freezes the display.
 
@@ -53,6 +54,11 @@ The same portal runs on the setup AP and on the device’s LAN IP while connecte
 | **Latitude / Longitude** | Radar center and ADS-B query position (defaults in `config.h` until set) |
 | **Display distances in miles** | Ring scale label in **mi** instead of **km** (e.g. `6mi` vs `10km`) |
 | **Show airport runways** | Major-airport runway overlay on the radar (off to hide) |
+| **Display altitude in meters** | Aircraft altitude in **m** instead of **ft** (fork) |
+| **Show aircraft callsign / type / altitude** | Lines in each aircraft's tag; all on by default (fork) |
+| **Animate the radar sweep** | Rotating sweep with a fading trail; on by default (fork) |
+| **Sweep revolution time** | Seconds per turn, 3-30, default 8 (fork) |
+| **Sweep trail length** | Trail width in degrees, 10-60, default 30; wider costs frame time (fork) |
 
 After a reset, the device reboots and shows the setup screen immediately (no “Connecting” loop on stale credentials).
 
