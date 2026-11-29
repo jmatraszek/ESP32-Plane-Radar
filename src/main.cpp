@@ -93,6 +93,15 @@ void setup() {
 }
 
 void loop() {
+  // Temporary: report loop stalls, to find the occasional sweep freeze.
+  static unsigned long s_last_loop_ms = 0;
+  const unsigned long loop_ms = millis();
+  if (s_last_loop_ms != 0 && loop_ms - s_last_loop_ms > 100) {
+    Serial.printf("loop: stalled %lu ms (%lu-%lu ms)\n", loop_ms - s_last_loop_ms,
+                  s_last_loop_ms, loop_ms);
+  }
+  s_last_loop_ms = loop_ms;
+
   handleBootButton();
   wifiLoop();
 
@@ -129,5 +138,10 @@ void loop() {
     }
   }
 
+  // Temporary: tell scheduling stalls (delay returns late) from slow work.
+  const unsigned long sleep_ms = millis();
   delay(10);
+  if (millis() - sleep_ms > 50) {
+    Serial.printf("loop: delay(10) took %lu ms\n", millis() - sleep_ms);
+  }
 }

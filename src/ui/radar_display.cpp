@@ -687,6 +687,24 @@ void drawScaleLabel(int cx, int cy, int outer_radius) {
                                scaleLabelAnchorX(cx, outer_radius), cy);
 }
 
+// Temporary profiling: time spent per drawing phase during sweep-only frames.
+enum Phase { kPhClear, kPhSweep, kPhGrid, kPhRunways, kPhLabels, kPhAircraft, kPhPush, kPhCount };
+constexpr const char* kPhaseNames[kPhCount] = {"clear", "sweep",    "grid", "runways",
+                                               "labels", "aircraft", "push"};
+bool s_profile = false;
+uint32_t s_phase_us[kPhCount] = {};
+uint32_t s_phase_mark_us = 0;
+
+void phaseMark() { s_phase_mark_us = micros(); }
+
+void phaseEnd(Phase p) {
+  const uint32_t now = micros();
+  if (s_profile) {
+    s_phase_us[p] += now - s_phase_mark_us;
+  }
+  s_phase_mark_us = now;
+}
+
 /** Screen box (inclusive) the sweep wedge covers. */
 struct SweepBox {
   int l = 0;
@@ -804,15 +822,21 @@ void drawStaticGrid(Gfx& gfx) {
   const int cy = radar::kCenterY;
   const int grid_r = radar::kGridOuterRadius;
 
+  phaseMark();
   gfx.fillScreen(radar::kColorBackground);
+  phaseEnd(kPhClear);
   drawSweep(cx, cy, grid_r);
+  phaseEnd(kPhSweep);
   drawRings(cx, cy, grid_r);
   drawCrosshairs(cx, cy, grid_r, radar::kColorGrid);
   initPalette();
+  phaseEnd(kPhGrid);
   runway::drawLargeAirportRunways(gfx);
+  phaseEnd(kPhRunways);
   drawCenterDot(cx, cy);
   drawCardinalLabels();
   drawScaleLabel(cx, cy, grid_r);
+  phaseEnd(kPhLabels);
   gfx.setTextDatum(textdatum_t::top_left);
 }
 
@@ -856,18 +880,55 @@ void renderSweepFrame() {
 
   const int w = dirty.r - dirty.l + 1;
   const int h = dirty.b - dirty.t + 1;
+  s_profile = true;
   s_frame.setClipRect(dirty.l, dirty.t, w, h);
   drawStaticGrid(s_frame);
   {
     const DrawScope scope(s_frame);
+    phaseMark();
     drawAircraft(false);
+    phaseEnd(kPhAircraft);
   }
   s_frame.clearClipRect();
 
   tft.setClipRect(dirty.l, dirty.t, w, h);
   s_frame.pushSprite(0, 0);
   tft.clearClipRect();
+  phaseEnd(kPhPush);
+  s_profile = false;
   tft.setTextDatum(textdatum_t::top_left);
+}
+
+// Frame time over serial, to check the sweep holds kSweepFrameIntervalMs.
+constexpr unsigned long kSweepStatsIntervalMs = 5000;
+unsigned long s_stats_since_ms = 0;
+uint32_t s_stats_frames = 0;
+uint32_t s_stats_sum_us = 0;
+uint32_t s_stats_max_us = 0;
+uint32_t s_stats_full_max_us = 0;
+
+void recordSweepFrame(uint32_t us) {
+  ++s_stats_frames;
+  s_stats_sum_us += us;
+  s_stats_max_us = std::max(s_stats_max_us, us);
+  const unsigned long now = millis();
+  if (now - s_stats_since_ms < kSweepStatsIntervalMs) {
+    return;
+  }
+  Serial.printf("sweep: %u frames, avg %u us, max %u us; full frame max %u us\n",
+                s_stats_frames, s_stats_sum_us / s_stats_frames, s_stats_max_us,
+                s_stats_full_max_us);
+  Serial.print("sweep phases avg us:");
+  for (int p = 0; p < kPhCount; ++p) {
+    Serial.printf(" %s=%u", kPhaseNames[p], s_phase_us[p] / s_stats_frames);
+    s_phase_us[p] = 0;
+  }
+  Serial.println();
+  s_stats_since_ms = now;
+  s_stats_frames = 0;
+  s_stats_sum_us = 0;
+  s_stats_max_us = 0;
+  s_stats_full_max_us = 0;
 }
 
 }  // namespace
@@ -892,7 +953,9 @@ void radarDisplayRefreshAircraft() {
   initPalette();
 
   if (ensureFrameSprite()) {
+    const uint32_t start_us = micros();
     renderFrame();
+    s_stats_full_max_us = std::max(s_stats_full_max_us, micros() - start_us);
     return;
   }
 
@@ -908,7 +971,9 @@ void radarDisplayAnimate() {
     return;
   }
   s_last_sweep_ms = now;
+  const uint32_t start_us = micros();
   renderSweepFrame();
+  recordSweepFrame(micros() - start_us);
 }
 
 }  // namespace ui
