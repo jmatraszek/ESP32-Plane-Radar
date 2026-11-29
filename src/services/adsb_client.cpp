@@ -283,7 +283,6 @@ size_t snapshotAircraft(Aircraft* out, size_t max_out,
 }
 
 bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
-  const unsigned long start_ms = millis();  // temporary: correlate with loop stalls
   const float dist_nm = kmToNauticalMiles(fetch_radius_km);
 
   String url = kApiBase;
@@ -398,8 +397,7 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
   }
 
   publish(parsed, n);
-  Serial.printf("adsb: %u aircraft (fetch %lu-%lu ms)\n", static_cast<unsigned>(n),
-                start_ms, millis());
+  Serial.printf("adsb: %u aircraft\n", static_cast<unsigned>(n));
   return true;
 }
 
