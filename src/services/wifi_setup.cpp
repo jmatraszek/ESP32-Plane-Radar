@@ -94,6 +94,15 @@ char s_sweep_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_sweep("sweep", "Animate the radar sweep", "T", 2,
                                    s_sweep_checkbox_attrs, WFM_LABEL_AFTER);
 
+// Limits match ui::radar's clamps (radar_theme.h); the browser enforces them too.
+constexpr int kSweepParamLen = 4;
+constexpr char kSweepPeriodAttrs[] = " type=\"number\" min=\"3\" max=\"30\" step=\"1\"";
+constexpr char kSweepTrailAttrs[] = " type=\"number\" min=\"10\" max=\"60\" step=\"1\"";
+WiFiManagerParameter s_param_sweep_period("sweep_sec", "Sweep revolution time (s, 3-30)",
+                                          "8", kSweepParamLen, kSweepPeriodAttrs);
+WiFiManagerParameter s_param_sweep_trail("sweep_deg", "Sweep trail length (deg, 10-60)",
+                                         "30", kSweepParamLen, kSweepTrailAttrs);
+
 void refreshPortalParamValues() {
   char lat_buf[kCoordParamLen + 1];
   char lon_buf[kCoordParamLen + 1];
@@ -113,6 +122,12 @@ void refreshPortalParamValues() {
   snprintf(s_sweep_checkbox_attrs, sizeof(s_sweep_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::sweepEnabled() ? " checked" : "");
   s_param_sweep.setValue("T", 2);
+  char sweep_buf[kSweepParamLen + 1];
+  snprintf(sweep_buf, sizeof(sweep_buf), "%lu", ui::radar::sweepPeriodMs() / 1000UL);
+  s_param_sweep_period.setValue(sweep_buf, kSweepParamLen);
+  snprintf(sweep_buf, sizeof(sweep_buf), "%d",
+           static_cast<int>(ui::radar::sweepTrailDeg()));
+  s_param_sweep_trail.setValue(sweep_buf, kSweepParamLen);
 }
 
 void onPortalParamsSaved() {
@@ -124,6 +139,8 @@ void onPortalParamsSaved() {
   ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
   ui::radar::saveAltitudeUnitsFromPortal(s_param_alt_meters.getValue());
   ui::radar::saveSweepFromPortal(s_param_sweep.getValue());
+  ui::radar::saveSweepPeriodFromPortal(s_param_sweep_period.getValue());
+  ui::radar::saveSweepTrailFromPortal(s_param_sweep_trail.getValue());
 
   refreshPortalParamValues();
 }
@@ -136,6 +153,8 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_alt_meters);
   wm.addParameter(&s_param_runways);
   wm.addParameter(&s_param_sweep);
+  wm.addParameter(&s_param_sweep_period);
+  wm.addParameter(&s_param_sweep_trail);
   wm.setSaveParamsCallback(onPortalParamsSaved);
 }
 

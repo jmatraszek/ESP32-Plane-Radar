@@ -49,11 +49,17 @@ bool showRunways();
 bool altitudeMeters();
 /** True when the animated radar sweep is drawn. */
 bool sweepEnabled();
+/** Sweep revolution time (ms) and trail width (degrees), from the portal. */
+unsigned long sweepPeriodMs();
+float sweepTrailDeg();
 /** WiFi portal checkbox: "T" = miles, otherwise km. */
 void saveMilesFromPortal(const char* checkbox_value);
 void saveRunwaysFromPortal(const char* checkbox_value);
 void saveAltitudeUnitsFromPortal(const char* checkbox_value);
 void saveSweepFromPortal(const char* checkbox_value);
+/** WiFi portal number fields; out-of-range values are clamped, junk is ignored. */
+void saveSweepPeriodFromPortal(const char* seconds);
+void saveSweepTrailFromPortal(const char* degrees);
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles);
 void formatCurrentRing3Label(char* buf, size_t len);
 /** Reset distance units to km (e.g. with WiFi credential wipe). */

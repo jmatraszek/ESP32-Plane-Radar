@@ -5,6 +5,7 @@
 #include <Preferences.h>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace ui::radar {
@@ -17,6 +18,8 @@ constexpr char kPrefsMilesKey[] = "useMiles";
 constexpr char kPrefsRunwaysKey[] = "showRwys";
 constexpr char kPrefsAltMetersKey[] = "altMeters";
 constexpr char kPrefsSweepKey[] = "sweep";
+constexpr char kPrefsSweepPeriodKey[] = "sweepSec";
+constexpr char kPrefsSweepTrailKey[] = "sweepDeg";
 constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
@@ -26,6 +29,8 @@ bool s_use_miles = false;
 bool s_show_runways = true;
 bool s_alt_meters = false;
 bool s_sweep = true;
+uint8_t s_sweep_period_s = kSweepPeriodDefaultS;
+uint8_t s_sweep_trail_deg = kSweepTrailDefaultDeg;
 
 void saveRangeIndex() {
   if (!s_prefs.begin(kPrefsNamespace, false)) {
@@ -67,6 +72,33 @@ void saveSweep() {
   s_prefs.end();
 }
 
+void saveSweepShape() {
+  if (!s_prefs.begin(kPrefsNamespace, false)) {
+    return;
+  }
+  s_prefs.putUChar(kPrefsSweepPeriodKey, s_sweep_period_s);
+  s_prefs.putUChar(kPrefsSweepTrailKey, s_sweep_trail_deg);
+  s_prefs.end();
+}
+
+uint8_t clampU8(long value, uint8_t lo, uint8_t hi) {
+  return static_cast<uint8_t>(value < lo ? lo : (value > hi ? hi : value));
+}
+
+/** Parse a whole number from a portal field; false on empty or junk input. */
+bool parsePortalInt(const char* text, long* out) {
+  if (text == nullptr || text[0] == '\0') {
+    return false;
+  }
+  char* end = nullptr;
+  const long value = strtol(text, &end, 10);
+  if (end == text || *end != '\0') {
+    return false;
+  }
+  *out = value;
+  return true;
+}
+
 bool portalCheckboxChecked(const char* value) {
   if (value == nullptr || value[0] == '\0') {
     return false;
@@ -92,6 +124,12 @@ void rangeInit() {
   s_show_runways = s_prefs.getBool(kPrefsRunwaysKey, true);
   s_alt_meters = s_prefs.getBool(kPrefsAltMetersKey, false);
   s_sweep = s_prefs.getBool(kPrefsSweepKey, true);
+  s_sweep_period_s =
+      clampU8(s_prefs.getUChar(kPrefsSweepPeriodKey, kSweepPeriodDefaultS),
+              kSweepPeriodMinS, kSweepPeriodMaxS);
+  s_sweep_trail_deg =
+      clampU8(s_prefs.getUChar(kPrefsSweepTrailKey, kSweepTrailDefaultDeg),
+              kSweepTrailMinDeg, kSweepTrailMaxDeg);
   s_prefs.end();
 }
 
@@ -119,6 +157,10 @@ bool altitudeMeters() { return s_alt_meters; }
 
 bool sweepEnabled() { return s_sweep; }
 
+unsigned long sweepPeriodMs() { return s_sweep_period_s * 1000UL; }
+
+float sweepTrailDeg() { return static_cast<float>(s_sweep_trail_deg); }
+
 void saveMilesFromPortal(const char* checkbox_value) {
   s_use_miles = portalCheckboxChecked(checkbox_value);
   saveUseMiles();
@@ -143,6 +185,26 @@ void saveSweepFromPortal(const char* checkbox_value) {
   Serial.printf("Radar sweep: %s\n", s_sweep ? "on" : "off");
 }
 
+void saveSweepPeriodFromPortal(const char* seconds) {
+  long value = 0;
+  if (!parsePortalInt(seconds, &value)) {
+    return;
+  }
+  s_sweep_period_s = clampU8(value, kSweepPeriodMinS, kSweepPeriodMaxS);
+  saveSweepShape();
+  Serial.printf("Sweep period: %u s\n", s_sweep_period_s);
+}
+
+void saveSweepTrailFromPortal(const char* degrees) {
+  long value = 0;
+  if (!parsePortalInt(degrees, &value)) {
+    return;
+  }
+  s_sweep_trail_deg = clampU8(value, kSweepTrailMinDeg, kSweepTrailMaxDeg);
+  saveSweepShape();
+  Serial.printf("Sweep trail: %u deg\n", s_sweep_trail_deg);
+}
+
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles) {
   if (use_miles) {
     const int mi = static_cast<int>(lroundf(ring3_km / kKmPerMile));
@@ -162,11 +224,15 @@ void unitsReset() {
   s_show_runways = true;
   s_alt_meters = false;
   s_sweep = true;
+  s_sweep_period_s = kSweepPeriodDefaultS;
+  s_sweep_trail_deg = kSweepTrailDefaultDeg;
   if (s_prefs.begin(kPrefsNamespace, false)) {
     s_prefs.remove(kPrefsMilesKey);
     s_prefs.remove(kPrefsRunwaysKey);
     s_prefs.remove(kPrefsAltMetersKey);
     s_prefs.remove(kPrefsSweepKey);
+    s_prefs.remove(kPrefsSweepPeriodKey);
+    s_prefs.remove(kPrefsSweepTrailKey);
     s_prefs.end();
   }
 }

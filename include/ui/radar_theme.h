@@ -62,11 +62,18 @@ constexpr int kBeyondRingScreenMarginPx = 2;
 /** Target cap height (px) for aircraft tags (bold, slightly above scale label). */
 constexpr int kAircraftTagLabelHeightPx = 13;
 
-/** Radar sweep: one revolution, and the animation tick that drives it. */
-constexpr unsigned long kSweepPeriodMs = 8000;
+/** Radar sweep: seconds per revolution, and the animation tick that drives it.
+ *  The period is set in the portal (radar::sweepPeriodMs), within these limits. */
+constexpr uint8_t kSweepPeriodDefaultS = 8;
+constexpr uint8_t kSweepPeriodMinS = 3;
+constexpr uint8_t kSweepPeriodMaxS = 30;
 constexpr unsigned long kSweepFrameIntervalMs = 40;
-/** Trail behind the leading edge, drawn as one wedge per kSweepTrailG entry. */
-constexpr float kSweepTrailDeg = 30.0f;
+/** Trail behind the leading edge in degrees, drawn as one wedge per kSweepTrailG
+ *  entry; set in the portal (radar::sweepTrailDeg). A wider trail widens the box
+ *  each sweep frame redraws, so the maximum keeps frames inside the 40 ms tick. */
+constexpr uint8_t kSweepTrailDefaultDeg = 30;
+constexpr uint8_t kSweepTrailMinDeg = 10;
+constexpr uint8_t kSweepTrailMaxDeg = 60;
 /** Trail green per wedge, head first. The frame buffer is RGB332, so green has
  *  8 levels (n * 255 / 7): the trail takes the six between black and the edge.
  *  109 is also the grid's level, so rings fade out in that one wedge. */

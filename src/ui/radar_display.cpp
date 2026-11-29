@@ -734,8 +734,9 @@ SweepBox s_sweep_box;
 unsigned long s_last_sweep_ms = 0;
 
 float sweepHeadDeg(unsigned long now_ms) {
-  return static_cast<float>(now_ms % radar::kSweepPeriodMs) * 360.0f /
-         static_cast<float>(radar::kSweepPeriodMs);
+  const unsigned long period_ms = radar::sweepPeriodMs();
+  return static_cast<float>(now_ms % period_ms) * 360.0f /
+         static_cast<float>(period_ms);
 }
 
 SweepBox sweepBoxAt(float head_deg) {
@@ -744,11 +745,12 @@ SweepBox sweepBoxAt(float head_deg) {
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int radius = radar::kSweepRadius;
+  const float trail_deg = radar::sweepTrailDeg();
   SweepBox box;
   box.l = box.r = cx;
   box.t = box.b = cy;
   for (int i = 0; i <= kSamples; ++i) {
-    const float deg = head_deg - radar::kSweepTrailDeg *
+    const float deg = head_deg - trail_deg *
                                      (static_cast<float>(i) / kSamples);
     const float rad = (deg - 90.0f) * kDegToRad;
     const int x = cx + static_cast<int>(lroundf(cosf(rad) * radius));
@@ -781,7 +783,7 @@ void drawSweep(int cx, int cy, int radius) {
   constexpr float kMaxFanStepDeg = 4.0f;  // chord sags < 0.3 px at r = 120
   const float head_deg = s_sweep_head_deg;
   const float slice_deg =
-      radar::kSweepTrailDeg / static_cast<float>(radar::kSweepTrailSlices);
+      radar::sweepTrailDeg() / static_cast<float>(radar::kSweepTrailSlices);
   const int steps = std::max(1, static_cast<int>(ceilf(slice_deg / kMaxFanStepDeg)));
   const float step_deg = slice_deg / static_cast<float>(steps);
 
