@@ -8,6 +8,7 @@
 > - **Radar sweep** (idea from aroyer-qc, reimplemented): portal checkbox "Animate the radar sweep", on by default, with the revolution time (3-30 s, default 8) and trail length (10-60°, default 30) as portal fields. Sweep frames redraw and push only the area the sweep crosses, at up to 25 fps.
 > - **Aircraft tag lines**: portal checkboxes to show or hide the callsign, type and altitude next to each aircraft; hidden lines take no space.
 > - **Faster rendering**: crosshairs drawn as rects, nearby runways cached instead of scanning the whole table every frame, speed vectors drawn as plain lines, and sweep frames redraw only the aircraft the sweep crosses. With 16 aircraft on screen a sweep frame takes ~20 ms instead of ~50 ms.
+> - **Screen orientation**: portal field "Screen top faces (deg from true north, 0-359)", default 0. Set it to the true bearing the top of the display points to; aircraft, headings, runways and the N/E/S/W labels rotate to match, so the radar lines up with the world as it sits on a desk.
 > - **Stale data hidden**: when no ADS-B fetch has succeeded for 30 s (`kAdsbStaleMs`), aircraft are hidden instead of dead-reckoned along old tracks.
 > - **Smoother fetches**: the ADS-B fetch runs below the render loop's priority, so the TLS handshake no longer freezes the display.
 

@@ -103,6 +103,7 @@ void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {
   float dy_km = 0.0f;
   float dist_km = 0.0f;
   offsetKmFromCenter(lat, lon, &dx_km, &dy_km, &dist_km);
+  radar::rotateToScreen(&dx_km, &dy_km);
 
   *out_x = radar::kCenterX + static_cast<int>(lroundf(dx_km * px_per_km));
   *out_y = radar::kCenterY - static_cast<int>(lroundf(dy_km * px_per_km));

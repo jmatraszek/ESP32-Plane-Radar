@@ -250,7 +250,7 @@ float innerRingMaxKm() {
                      static_cast<float>(radar::kGridOuterRadius));
 }
 
-/** Flat lat/lon as x/y: 1° ≈ 111 km, north = screen up. */
+/** Flat lat/lon as x/y: 1° ≈ 111 km, rotated so the configured bearing is up. */
 void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {
   const float outer_km = radar::rangeCurrent().outer_km;
   const float px_per_km = static_cast<float>(radar::kGridOuterRadius) / outer_km;
@@ -259,6 +259,7 @@ void latLonToScreen(float lat, float lon, int* out_x, int* out_y) {
   float dy_km = 0.0f;
   float dist_km = 0.0f;
   offsetKmFromCenter(lat, lon, &dx_km, &dy_km, &dist_km);
+  radar::rotateToScreen(&dx_km, &dy_km);
 
   *out_x = radar::kCenterX + static_cast<int>(lroundf(dx_km * px_per_km));
   *out_y = radar::kCenterY - static_cast<int>(lroundf(dy_km * px_per_km));
@@ -293,6 +294,7 @@ bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int rim_r = radar::kCenterX - radar::kBeyondRingScreenMarginPx;
+  radar::rotateToScreen(&dx_km, &dy_km);
   const float angle_rad = atan2f(dx_km, dy_km);
 
   *out_x = cx + static_cast<int>(lroundf(sinf(angle_rad) * rim_r));
@@ -413,6 +415,14 @@ void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
     return;
   }
   drawStrokeLine(tip_x, tip_y, ex, ey, radar::kAircraftTrackLineHalfWidth, color);
+}
+
+/** Speed vector and nose triangle, turned from true bearings to the screen. */
+void drawAircraftSymbol(int x, int y, const services::adsb::Aircraft& plane) {
+  const float nose_deg = radar::trueToScreenDeg(plane.nose_deg);
+  drawSpeedVector(x, y, nose_deg, radar::trueToScreenDeg(plane.track_deg),
+                  plane.gs_knots, radar::kColorTrackVector);
+  drawHeadingTriangle(x, y, nose_deg, radar::kColorAircraft);
 }
 
 /** Screen box (inclusive): the area a sweep frame redraws, or what an aircraft
@@ -595,9 +605,7 @@ void drawAircraft(const ScreenBox* dirty = nullptr) {
       const AircraftDrawItem& item = items[d];
       if (item.symbol_box.intersects(*dirty)) {
         const services::adsb::Aircraft& plane = planes[item.index];
-        drawSpeedVector(item.x, item.y, plane.nose_deg, plane.track_deg,
-                        plane.gs_knots, radar::kColorTrackVector);
-        drawHeadingTriangle(item.x, item.y, plane.nose_deg, radar::kColorAircraft);
+        drawAircraftSymbol(item.x, item.y, plane);
       }
     }
     for (size_t d = 0; d < draw_count; ++d) {
@@ -664,9 +672,7 @@ void drawAircraft(const ScreenBox* dirty = nullptr) {
   for (size_t d = 0; d < draw_count; ++d) {
     AircraftDrawItem& item = items[d];
     const services::adsb::Aircraft& plane = planes[item.index];
-    drawSpeedVector(item.x, item.y, plane.nose_deg, plane.track_deg, plane.gs_knots,
-                    radar::kColorTrackVector);
-    drawHeadingTriangle(item.x, item.y, plane.nose_deg, radar::kColorAircraft);
+    drawAircraftSymbol(item.x, item.y, plane);
     // Nose plus the speed vector from its tip, plus the line width and rounding.
     const int reach = radar::kAircraftNoseLenPx + radar::kAircraftTailHalfPx +
                       speedLineLengthPx(plane.gs_knots) + 2;
@@ -755,6 +761,20 @@ void drawCardinalLabels() {
   const int cx = radar::kCenterX;
   const int cy = radar::kCenterY;
   const int edge = radar::kSize - 1;
+
+  if (radar::screenUpBearingDeg() != 0) {
+    // Rotated: centre each letter on a circle between the outer ring and the rim.
+    static const char* const kNames[] = {"N", "E", "S", "W"};
+    const float label_r = static_cast<float>(
+        radar::kCenterX - radar::kCardinalLabelHeightPx / 2 - 1);
+    for (int i = 0; i < 4; ++i) {
+      const float rad = radar::trueToScreenDeg(i * 90.0f) * kDegToRad;
+      const int x = cx + static_cast<int>(lroundf(sinf(rad) * label_r));
+      const int y = cy - static_cast<int>(lroundf(cosf(rad) * label_r));
+      drawCardinalLabel(kNames[i], x, y, textdatum_t::middle_center);
+    }
+    return;
+  }
 
   drawCardinalLabel("N", cx, radar::kCardinalNorthOffsetY, textdatum_t::top_center);
   drawCardinalLabel("S", cx, edge + radar::kCardinalSouthOffsetY,

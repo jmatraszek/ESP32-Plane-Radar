@@ -23,6 +23,7 @@ constexpr char kPrefsSweepTrailKey[] = "sweepDeg";
 constexpr char kPrefsTagCallsignKey[] = "tagCall";
 constexpr char kPrefsTagTypeKey[] = "tagType";
 constexpr char kPrefsTagAltitudeKey[] = "tagAlt";
+constexpr char kPrefsUpBearingKey[] = "upBearing";
 constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
@@ -37,6 +38,10 @@ uint8_t s_sweep_trail_deg = kSweepTrailDefaultDeg;
 bool s_tag_callsign = true;
 bool s_tag_type = true;
 bool s_tag_altitude = true;
+uint16_t s_up_bearing_deg = 0;
+// Cached for rotateToScreen(), which runs per aircraft and runway end every frame.
+float s_up_sin = 0.0f;
+float s_up_cos = 1.0f;
 
 void saveRangeIndex() {
   if (!s_prefs.begin(kPrefsNamespace, false)) {
@@ -97,6 +102,21 @@ void saveTagLines() {
   s_prefs.end();
 }
 
+void setUpBearing(long degrees) {
+  constexpr float kDegToRad = 3.14159265f / 180.0f;
+  s_up_bearing_deg = static_cast<uint16_t>(((degrees % 360) + 360) % 360);
+  s_up_sin = sinf(static_cast<float>(s_up_bearing_deg) * kDegToRad);
+  s_up_cos = cosf(static_cast<float>(s_up_bearing_deg) * kDegToRad);
+}
+
+void saveUpBearing() {
+  if (!s_prefs.begin(kPrefsNamespace, false)) {
+    return;
+  }
+  s_prefs.putUShort(kPrefsUpBearingKey, s_up_bearing_deg);
+  s_prefs.end();
+}
+
 uint8_t clampU8(long value, uint8_t lo, uint8_t hi) {
   return static_cast<uint8_t>(value < lo ? lo : (value > hi ? hi : value));
 }
@@ -149,6 +169,7 @@ void rangeInit() {
   s_tag_callsign = s_prefs.getBool(kPrefsTagCallsignKey, true);
   s_tag_type = s_prefs.getBool(kPrefsTagTypeKey, true);
   s_tag_altitude = s_prefs.getBool(kPrefsTagAltitudeKey, true);
+  setUpBearing(s_prefs.getUShort(kPrefsUpBearingKey, 0));
   s_prefs.end();
 }
 
@@ -185,6 +206,20 @@ bool tagShowCallsign() { return s_tag_callsign; }
 bool tagShowType() { return s_tag_type; }
 
 bool tagShowAltitude() { return s_tag_altitude; }
+
+uint16_t screenUpBearingDeg() { return s_up_bearing_deg; }
+
+void rotateToScreen(float* dx, float* dy) {
+  // Turn the map counterclockwise by the bearing, so that bearing ends up on top.
+  const float x = *dx;
+  const float y = *dy;
+  *dx = x * s_up_cos - y * s_up_sin;
+  *dy = x * s_up_sin + y * s_up_cos;
+}
+
+float trueToScreenDeg(float true_deg) {
+  return true_deg - static_cast<float>(s_up_bearing_deg);
+}
 
 void saveMilesFromPortal(const char* checkbox_value) {
   s_use_miles = portalCheckboxChecked(checkbox_value);
@@ -241,6 +276,16 @@ void saveTagLinesFromPortal(const char* callsign_checkbox, const char* type_chec
                 s_tag_altitude ? "on" : "off");
 }
 
+void saveScreenUpBearingFromPortal(const char* degrees) {
+  long value = 0;
+  if (!parsePortalInt(degrees, &value)) {
+    return;
+  }
+  setUpBearing(value);
+  saveUpBearing();
+  Serial.printf("Screen top faces: %u deg\n", s_up_bearing_deg);
+}
+
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles) {
   if (use_miles) {
     const int mi = static_cast<int>(lroundf(ring3_km / kKmPerMile));
@@ -265,6 +310,7 @@ void unitsReset() {
   s_tag_callsign = true;
   s_tag_type = true;
   s_tag_altitude = true;
+  setUpBearing(0);
   if (s_prefs.begin(kPrefsNamespace, false)) {
     s_prefs.remove(kPrefsMilesKey);
     s_prefs.remove(kPrefsRunwaysKey);
@@ -275,6 +321,7 @@ void unitsReset() {
     s_prefs.remove(kPrefsTagCallsignKey);
     s_prefs.remove(kPrefsTagTypeKey);
     s_prefs.remove(kPrefsTagAltitudeKey);
+    s_prefs.remove(kPrefsUpBearingKey);
     s_prefs.end();
   }
 }

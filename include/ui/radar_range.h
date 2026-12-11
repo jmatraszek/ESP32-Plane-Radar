@@ -56,6 +56,12 @@ bool tagShowCallsign();
 bool tagShowType();
 bool tagShowAltitude();
 float sweepTrailDeg();
+/** True bearing (deg, 0-359) the top of the screen faces; 0 = north up. */
+uint16_t screenUpBearingDeg();
+/** Rotate a true-north offset (east, north) so +y points to the top of the screen. */
+void rotateToScreen(float* dx, float* dy);
+/** True bearing to a screen angle (0 = up, clockwise). */
+float trueToScreenDeg(float true_deg);
 /** WiFi portal checkbox: "T" = miles, otherwise km. */
 void saveMilesFromPortal(const char* checkbox_value);
 void saveRunwaysFromPortal(const char* checkbox_value);
@@ -66,6 +72,8 @@ void saveSweepPeriodFromPortal(const char* seconds);
 void saveTagLinesFromPortal(const char* callsign_checkbox, const char* type_checkbox,
                             const char* altitude_checkbox);
 void saveSweepTrailFromPortal(const char* degrees);
+/** Any whole number of degrees; wrapped into 0-359 (e.g. -157 = 203). */
+void saveScreenUpBearingFromPortal(const char* degrees);
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles);
 void formatCurrentRing3Label(char* buf, size_t len);
 /** Reset distance units to km (e.g. with WiFi credential wipe). */

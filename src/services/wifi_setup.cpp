@@ -117,6 +117,11 @@ WiFiManagerParameter s_param_sweep_period("sweep_sec", "Sweep revolution time (s
 WiFiManagerParameter s_param_sweep_trail("sweep_deg", "Sweep trail length (deg, 10-60)",
                                          "30", kSweepParamLen, kSweepTrailAttrs);
 
+constexpr char kUpBearingAttrs[] = " type=\"number\" min=\"0\" max=\"359\" step=\"1\"";
+WiFiManagerParameter s_param_up_bearing("up_bearing",
+                                        "Screen top faces (deg from true north, 0-359)",
+                                        "0", kSweepParamLen, kUpBearingAttrs);
+
 void refreshPortalParamValues() {
   char lat_buf[kCoordParamLen + 1];
   char lon_buf[kCoordParamLen + 1];
@@ -151,6 +156,8 @@ void refreshPortalParamValues() {
   snprintf(sweep_buf, sizeof(sweep_buf), "%d",
            static_cast<int>(ui::radar::sweepTrailDeg()));
   s_param_sweep_trail.setValue(sweep_buf, kSweepParamLen);
+  snprintf(sweep_buf, sizeof(sweep_buf), "%u", ui::radar::screenUpBearingDeg());
+  s_param_up_bearing.setValue(sweep_buf, kSweepParamLen);
 }
 
 void onPortalParamsSaved() {
@@ -167,6 +174,7 @@ void onPortalParamsSaved() {
   ui::radar::saveSweepFromPortal(s_param_sweep.getValue());
   ui::radar::saveSweepPeriodFromPortal(s_param_sweep_period.getValue());
   ui::radar::saveSweepTrailFromPortal(s_param_sweep_trail.getValue());
+  ui::radar::saveScreenUpBearingFromPortal(s_param_up_bearing.getValue());
 
   refreshPortalParamValues();
 }
@@ -184,6 +192,7 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_sweep);
   wm.addParameter(&s_param_sweep_period);
   wm.addParameter(&s_param_sweep_trail);
+  wm.addParameter(&s_param_up_bearing);
   wm.setSaveParamsCallback(onPortalParamsSaved);
 }
 
