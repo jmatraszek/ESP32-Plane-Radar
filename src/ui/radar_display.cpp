@@ -302,9 +302,80 @@ bool beyondRingEdgeDotFromLatLon(float lat, float lon, int* out_x, int* out_y) {
   return true;
 }
 
-void drawBeyondRingDot(int x, int y) {
-  s_draw->fillSmoothCircle(x, y, radar::kBeyondRingDotRadiusPx,
-                           radar::kColorAircraft);
+/** Linear interpolation over a table of {x, y} stops; clamps outside it. */
+template <typename Stop, size_t N, typename X, typename Y>
+float interpolateStops(const Stop (&stops)[N], float x, X Stop::*key, Y Stop::*val) {
+  if (x <= stops[0].*key) {
+    return stops[0].*val;
+  }
+  for (size_t i = 1; i < N; ++i) {
+    if (x <= stops[i].*key) {
+      const float t = (x - stops[i - 1].*key) / (stops[i].*key - stops[i - 1].*key);
+      return stops[i - 1].*val + (stops[i].*val - stops[i - 1].*val) * t;
+    }
+  }
+  return stops[N - 1].*val;
+}
+
+/** HSL (h in degrees, s and l in %) to RGB565, R/B swapped like kColorAircraft. */
+uint16_t hslToColor565(float h, float s, float l) {
+  s /= 100.0f;
+  l /= 100.0f;
+  const float c = (1.0f - fabsf(2.0f * l - 1.0f)) * s;
+  const float hp = fmodf(h, 360.0f) / 60.0f;
+  const float x = c * (1.0f - fabsf(fmodf(hp, 2.0f) - 1.0f));
+  float r = 0.0f;
+  float g = 0.0f;
+  float b = 0.0f;
+  if (hp < 1.0f) {
+    r = c; g = x;
+  } else if (hp < 2.0f) {
+    r = x; g = c;
+  } else if (hp < 3.0f) {
+    g = c; b = x;
+  } else if (hp < 4.0f) {
+    g = x; b = c;
+  } else if (hp < 5.0f) {
+    r = x; b = c;
+  } else {
+    r = c; b = x;
+  }
+  const float m = l - c / 2.0f;
+  const auto to8 = [m](float v) {
+    return static_cast<uint8_t>(lroundf((v + m) * 255.0f));
+  };
+  // GC9A01 BGR panel: same swap as initPalette() applies to kColorAircraft.
+  if (config::kDisplayRgbOrder) {
+    return tft.color565(to8(b), to8(g), to8(r));
+  }
+  return tft.color565(to8(r), to8(g), to8(b));
+}
+
+/** tar1090's altitude colour: orange low, through green and blue, magenta at
+ *  ~12 km, red above ~15.5 km; grey on the ground or with no altitude.
+ *  Fixed kColorAircraft when altitude colours are off in the portal. */
+uint16_t altitudeColor(const services::adsb::Aircraft& plane) {
+  using services::adsb::AltitudeKind;
+  if (!radar::altitudeColors()) {
+    return radar::kColorAircraft;
+  }
+  if (plane.alt_kind == AltitudeKind::kGround) {
+    return hslToColor565(0.0f, 0.0f, radar::kAltGroundLightness);
+  }
+  if (plane.alt_kind == AltitudeKind::kUnknown) {
+    return hslToColor565(0.0f, 0.0f, radar::kAltUnknownLightness);
+  }
+  const float hue = interpolateStops(radar::kAltHueStops, plane.alt_m,
+                                     &radar::AltitudeHueStop::alt_m,
+                                     &radar::AltitudeHueStop::hue);
+  const float lightness = interpolateStops(radar::kAltLightness, hue,
+                                           &radar::HueLightnessStop::hue,
+                                           &radar::HueLightnessStop::lightness);
+  return hslToColor565(hue, radar::kAltSaturation, lightness);
+}
+
+void drawBeyondRingDot(int x, int y, uint16_t color) {
+  s_draw->fillSmoothCircle(x, y, radar::kBeyondRingDotRadiusPx, color);
 }
 
 void clipPointToOuterRing(int x0, int y0, int* x1, int* y1) {
@@ -420,9 +491,12 @@ void drawSpeedVector(int cx, int cy, float heading_deg, float track_deg,
 /** Speed vector and nose triangle, turned from true bearings to the screen. */
 void drawAircraftSymbol(int x, int y, const services::adsb::Aircraft& plane) {
   const float nose_deg = radar::trueToScreenDeg(plane.nose_deg);
+  // White with altitude colours: magenta would match aircraft at ~12 km.
+  const uint16_t vector_color =
+      radar::altitudeColors() ? radar::kColorLabel : radar::kColorTrackVector;
   drawSpeedVector(x, y, nose_deg, radar::trueToScreenDeg(plane.track_deg),
-                  plane.gs_knots, radar::kColorTrackVector);
-  drawHeadingTriangle(x, y, nose_deg, radar::kColorAircraft);
+                  plane.gs_knots, vector_color);
+  drawHeadingTriangle(x, y, nose_deg, altitudeColor(plane));
 }
 
 /** Screen box (inclusive): the area a sweep frame redraws, or what an aircraft
@@ -555,6 +629,7 @@ struct BeyondDotDrawItem {
   int x = 0;
   int y = 0;
   int dist_sq = 0;
+  uint16_t color = 0;
 };
 
 void sortDrawItemsFarFirst(AircraftDrawItem* items, size_t count) {
@@ -598,7 +673,7 @@ void drawAircraft(const ScreenBox* dirty = nullptr) {
     for (size_t d = 0; d < dot_count; ++d) {
       if (ScreenBox::around(dots[d].x, dots[d].y, radar::kBeyondRingDotRadiusPx + 1)
               .intersects(*dirty)) {
-        drawBeyondRingDot(dots[d].x, dots[d].y);
+        drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
       }
     }
     for (size_t d = 0; d < draw_count; ++d) {
@@ -660,12 +735,13 @@ void drawAircraft(const ScreenBox* dirty = nullptr) {
     dots[dot_count].x = dot_x;
     dots[dot_count].y = dot_y;
     dots[dot_count].dist_sq = distSqFromCenter(dot_x, dot_y);
+    dots[dot_count].color = altitudeColor(planes[i]);
     ++dot_count;
   }
 
   sortBeyondDotsFarFirst(dots, dot_count);
   for (size_t d = 0; d < dot_count; ++d) {
-    drawBeyondRingDot(dots[d].x, dots[d].y);
+    drawBeyondRingDot(dots[d].x, dots[d].y, dots[d].color);
   }
 
   sortDrawItemsFarFirst(items, draw_count);

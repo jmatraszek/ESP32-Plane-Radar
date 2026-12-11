@@ -9,6 +9,7 @@
 > - **Aircraft tag lines**: portal checkboxes to show or hide the callsign, type and altitude next to each aircraft; hidden lines take no space.
 > - **Faster rendering**: crosshairs drawn as rects, nearby runways cached instead of scanning the whole table every frame, speed vectors drawn as plain lines, and sweep frames redraw only the aircraft the sweep crosses. With 16 aircraft on screen a sweep frame takes ~20 ms instead of ~50 ms.
 > - **Screen orientation**: portal field "Screen top faces (deg from true north, 0-359)", default 0. Set it to the true bearing the top of the display points to; aircraft, headings, runways and the N/E/S/W labels rotate to match, so the radar lines up with the world as it sits on a desk.
+> - **Altitude colours**: portal checkbox "Colour aircraft by altitude", off by default. When on, aircraft triangles and rim dots use tar1090's altitude colour scale instead of a fixed red, and the speed vector turns white. The RGB332 frame buffer rounds the gradient to about 10-15 distinct colours.
 > - **Stale data hidden**: when no ADS-B fetch has succeeded for 30 s (`kAdsbStaleMs`), aircraft are hidden instead of dead-reckoned along old tracks.
 > - **Smoother fetches**: the ADS-B fetch runs below the render loop's priority, so the TLS handshake no longer freezes the display.
 
@@ -93,8 +94,8 @@ Preset and miles/km choice persist across reboot (`planeradar` NVS namespace).
 
 ### Aircraft
 
-- **Inside the outer ring** — red heading triangle, magenta speed vector (clipped at the ring), callsign / type / altitude tags
-- **Outside the ring** (still within ADS-B fetch) — small **red dot on the screen rim** at the correct bearing (direction cue; not distance-accurate past the ring)
+- **Inside the outer ring** — red heading triangle, magenta speed vector (clipped at the ring), callsign / type / altitude tags. With "Colour aircraft by altitude" on, the triangle uses tar1090 colours (orange low, green ~3 km, blue ~9 km, magenta ~12 km, red above ~15.5 km; grey with no altitude) and the speed vector is white
+- **Outside the ring** (still within ADS-B fetch) — small **red dot on the screen rim** (altitude colour when enabled) at the correct bearing (direction cue; not distance-accurate past the ring)
 - **Tags** — placed toward the **center**: west (left) → tag on the **right** of the symbol; east (right) → tag on the **left**
 
 As range decreases (or aircraft approach), targets move inward; beyond-ring dots become full symbols when they cross the outer ring.

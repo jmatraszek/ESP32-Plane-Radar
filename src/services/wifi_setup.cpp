@@ -90,6 +90,11 @@ WiFiManagerParameter s_param_alt_meters("alt_meters", "Display altitude in meter
                                         2, s_alt_meters_checkbox_attrs,
                                         WFM_LABEL_AFTER);
 
+char s_alt_colors_checkbox_attrs[32] = "type=\"checkbox\"";
+WiFiManagerParameter s_param_alt_colors("alt_colors", "Colour aircraft by altitude", "T",
+                                        2, s_alt_colors_checkbox_attrs,
+                                        WFM_LABEL_AFTER);
+
 char s_sweep_checkbox_attrs[32] = "type=\"checkbox\"";
 WiFiManagerParameter s_param_sweep("sweep", "Animate the radar sweep", "T", 2,
                                    s_sweep_checkbox_attrs, WFM_LABEL_AFTER);
@@ -138,6 +143,9 @@ void refreshPortalParamValues() {
   snprintf(s_alt_meters_checkbox_attrs, sizeof(s_alt_meters_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::altitudeMeters() ? " checked" : "");
   s_param_alt_meters.setValue("T", 2);
+  snprintf(s_alt_colors_checkbox_attrs, sizeof(s_alt_colors_checkbox_attrs),
+           "type=\"checkbox\"%s", ui::radar::altitudeColors() ? " checked" : "");
+  s_param_alt_colors.setValue("T", 2);
   snprintf(s_sweep_checkbox_attrs, sizeof(s_sweep_checkbox_attrs),
            "type=\"checkbox\"%s", ui::radar::sweepEnabled() ? " checked" : "");
   s_param_sweep.setValue("T", 2);
@@ -168,6 +176,7 @@ void onPortalParamsSaved() {
   ui::radar::saveMilesFromPortal(s_param_miles.getValue());
   ui::radar::saveRunwaysFromPortal(s_param_runways.getValue());
   ui::radar::saveAltitudeUnitsFromPortal(s_param_alt_meters.getValue());
+  ui::radar::saveAltitudeColorsFromPortal(s_param_alt_colors.getValue());
   ui::radar::saveTagLinesFromPortal(s_param_tag_callsign.getValue(),
                                     s_param_tag_type.getValue(),
                                     s_param_tag_altitude.getValue());
@@ -185,6 +194,7 @@ void attachPortalParams(WiFiManager& wm) {
   wm.addParameter(&s_param_lon);
   wm.addParameter(&s_param_miles);
   wm.addParameter(&s_param_alt_meters);
+  wm.addParameter(&s_param_alt_colors);
   wm.addParameter(&s_param_runways);
   wm.addParameter(&s_param_tag_callsign);
   wm.addParameter(&s_param_tag_type);

@@ -47,6 +47,8 @@ bool useMiles();
 bool showRunways();
 /** True when aircraft altitudes are shown in metres instead of feet. */
 bool altitudeMeters();
+/** True when aircraft are coloured by altitude (tar1090 scale), not fixed red. */
+bool altitudeColors();
 /** True when the animated radar sweep is drawn. */
 bool sweepEnabled();
 /** Sweep revolution time (ms) and trail width (degrees), from the portal. */
@@ -66,6 +68,7 @@ float trueToScreenDeg(float true_deg);
 void saveMilesFromPortal(const char* checkbox_value);
 void saveRunwaysFromPortal(const char* checkbox_value);
 void saveAltitudeUnitsFromPortal(const char* checkbox_value);
+void saveAltitudeColorsFromPortal(const char* checkbox_value);
 void saveSweepFromPortal(const char* checkbox_value);
 /** WiFi portal number fields; out-of-range values are clamped, junk is ignored. */
 void saveSweepPeriodFromPortal(const char* seconds);

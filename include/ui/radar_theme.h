@@ -93,6 +93,8 @@ constexpr uint8_t kGridB = 32;
 constexpr uint8_t kAircraftR = 255;
 constexpr uint8_t kAircraftG = 0;
 constexpr uint8_t kAircraftB = 0;
+/** Magenta with a fixed aircraft colour. With altitude colours the speed
+ *  vector is white instead, so it stays apart from magenta at ~12 km. */
 constexpr uint8_t kTrackR = 255;
 constexpr uint8_t kTrackG = 0;
 constexpr uint8_t kTrackB = 255;
@@ -113,6 +115,39 @@ constexpr uint8_t kRunwayLabelB = 230;
 constexpr uint8_t kSweepR = 40;
 constexpr uint8_t kSweepG = 255;  // level above the trail's brightest wedge
 constexpr uint8_t kSweepB = 90;
+
+/** Aircraft colour by altitude, from tar1090's ColorByAlt (html/defaults.js).
+ *  Hue is interpolated between these stops (tar1090's feet, converted to m),
+ *  then lightness between kAltLightness's hue stops; saturation is fixed. */
+struct AltitudeHueStop {
+  float alt_m;
+  float hue;
+};
+constexpr AltitudeHueStop kAltHueStops[] = {
+    {0.0f, 20.0f},       // orange
+    {610.0f, 32.5f},     // yellow
+    {1219.0f, 43.0f},    // yellow
+    {1829.0f, 54.0f},    // yellow
+    {2438.0f, 72.0f},    // yellow
+    {2743.0f, 85.0f},    // green yellow
+    {3353.0f, 140.0f},   // light green
+    {12192.0f, 300.0f},  // magenta
+    {15545.0f, 360.0f},  // red
+};
+struct HueLightnessStop {
+  float hue;
+  float lightness;
+};
+constexpr HueLightnessStop kAltLightness[] = {
+    {0, 53},   {20, 50},  {32, 54},  {40, 52},  {46, 51},  {50, 46},  {60, 43},
+    {80, 41},  {100, 41}, {120, 41}, {140, 41}, {160, 40}, {180, 40}, {190, 44},
+    {198, 50}, {200, 58}, {220, 58}, {240, 58}, {255, 55}, {266, 55}, {270, 58},
+    {280, 58}, {290, 47}, {300, 43}, {310, 48}, {320, 48}, {340, 52}, {360, 53},
+};
+constexpr float kAltSaturation = 88.0f;
+/** HSL lightness (%) for aircraft on the ground and with no altitude (grey). */
+constexpr float kAltGroundLightness = 30.0f;
+constexpr float kAltUnknownLightness = 75.0f;
 
 extern uint16_t kColorBackground;
 extern uint16_t kColorGrid;

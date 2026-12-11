@@ -24,6 +24,7 @@ constexpr char kPrefsTagCallsignKey[] = "tagCall";
 constexpr char kPrefsTagTypeKey[] = "tagType";
 constexpr char kPrefsTagAltitudeKey[] = "tagAlt";
 constexpr char kPrefsUpBearingKey[] = "upBearing";
+constexpr char kPrefsAltColorsKey[] = "altColors";
 constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
@@ -38,6 +39,7 @@ uint8_t s_sweep_trail_deg = kSweepTrailDefaultDeg;
 bool s_tag_callsign = true;
 bool s_tag_type = true;
 bool s_tag_altitude = true;
+bool s_alt_colors = false;
 uint16_t s_up_bearing_deg = 0;
 // Cached for rotateToScreen(), which runs per aircraft and runway end every frame.
 float s_up_sin = 0.0f;
@@ -72,6 +74,14 @@ void saveAltMeters() {
     return;
   }
   s_prefs.putBool(kPrefsAltMetersKey, s_alt_meters);
+  s_prefs.end();
+}
+
+void saveAltColors() {
+  if (!s_prefs.begin(kPrefsNamespace, false)) {
+    return;
+  }
+  s_prefs.putBool(kPrefsAltColorsKey, s_alt_colors);
   s_prefs.end();
 }
 
@@ -170,6 +180,7 @@ void rangeInit() {
   s_tag_type = s_prefs.getBool(kPrefsTagTypeKey, true);
   s_tag_altitude = s_prefs.getBool(kPrefsTagAltitudeKey, true);
   setUpBearing(s_prefs.getUShort(kPrefsUpBearingKey, 0));
+  s_alt_colors = s_prefs.getBool(kPrefsAltColorsKey, false);
   s_prefs.end();
 }
 
@@ -194,6 +205,8 @@ bool useMiles() { return s_use_miles; }
 bool showRunways() { return s_show_runways; }
 
 bool altitudeMeters() { return s_alt_meters; }
+
+bool altitudeColors() { return s_alt_colors; }
 
 bool sweepEnabled() { return s_sweep; }
 
@@ -237,6 +250,12 @@ void saveAltitudeUnitsFromPortal(const char* checkbox_value) {
   s_alt_meters = portalCheckboxChecked(checkbox_value);
   saveAltMeters();
   Serial.printf("Altitude units: %s\n", s_alt_meters ? "m" : "ft");
+}
+
+void saveAltitudeColorsFromPortal(const char* checkbox_value) {
+  s_alt_colors = portalCheckboxChecked(checkbox_value);
+  saveAltColors();
+  Serial.printf("Altitude colours: %s\n", s_alt_colors ? "on" : "off");
 }
 
 void saveSweepFromPortal(const char* checkbox_value) {
@@ -311,6 +330,7 @@ void unitsReset() {
   s_tag_type = true;
   s_tag_altitude = true;
   setUpBearing(0);
+  s_alt_colors = false;
   if (s_prefs.begin(kPrefsNamespace, false)) {
     s_prefs.remove(kPrefsMilesKey);
     s_prefs.remove(kPrefsRunwaysKey);
@@ -322,6 +342,7 @@ void unitsReset() {
     s_prefs.remove(kPrefsTagTypeKey);
     s_prefs.remove(kPrefsTagAltitudeKey);
     s_prefs.remove(kPrefsUpBearingKey);
+    s_prefs.remove(kPrefsAltColorsKey);
     s_prefs.end();
   }
 }

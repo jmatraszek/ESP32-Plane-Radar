@@ -5,6 +5,9 @@
 
 namespace services::adsb {
 
+/** What the feed says about altitude: a number, "ground", or nothing. */
+enum class AltitudeKind : uint8_t { kUnknown, kGround, kAirborne };
+
 struct Aircraft {
   float lat;
   float lon;
@@ -18,6 +21,9 @@ struct Aircraft {
   char callsign[9];
   char type[5];
   char alt[12];
+  AltitudeKind alt_kind;
+  /** Barometric (else geometric) altitude in metres; valid when kAirborne. */
+  float alt_m;
 };
 
 constexpr size_t kMaxAircraft = 64;

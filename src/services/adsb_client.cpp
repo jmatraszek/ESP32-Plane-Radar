@@ -237,6 +237,21 @@ void formatAltitudeTag(const JsonObject& plane, char* out, size_t out_len) {
   }
 }
 
+void fillAltitude(Aircraft* ac, const JsonObject& plane) {
+  ac->alt_kind = AltitudeKind::kUnknown;
+  ac->alt_m = 0.0f;
+  if (isOnGround(plane)) {
+    ac->alt_kind = AltitudeKind::kGround;
+    return;
+  }
+  float alt_ft = 0.0f;
+  if (readJsonFloat(plane, "alt_baro", &alt_ft) ||
+      readJsonFloat(plane, "alt_geom", &alt_ft)) {
+    ac->alt_kind = AltitudeKind::kAirborne;
+    ac->alt_m = alt_ft * kMetersPerFoot;
+  }
+}
+
 void fillTagFields(Aircraft* ac, const JsonObject& plane) {
   copyJsonStringTrimmed(plane, "flight", ac->callsign, sizeof(ac->callsign));
   if (ac->callsign[0] == '\0') {
@@ -392,6 +407,7 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km) {
       parsed[n].pos_age_ms = static_cast<uint32_t>(seen_pos * 1000.0f);
 
       fillTagFields(&parsed[n], plane);
+      fillAltitude(&parsed[n], plane);
       ++n;
     }
   }
